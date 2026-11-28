@@ -1,20 +1,30 @@
 "use client";
 
 import { useEffect } from "react";
-import { startDemo } from "@/lib/store/demo";
+import { refreshAccount } from "@/lib/auth";
+import { startDemo, syncComplaints } from "@/lib/store/demo";
+import { useSession } from "@/lib/store/hooks";
 import { hydrateSession } from "@/lib/store/session";
 import { hydrateTheme } from "@/lib/store/theme";
 import { Toaster } from "./Toaster";
 
-/** Loads the saved complaints, theme and session in the browser, and shows the toasts. */
+/** Loads the session and theme in the browser, then the complaints, and shows the toasts. */
 export function DemoLayer() {
+  const { hydrated, role, account } = useSession();
+  const accountId = account?.id ?? null;
+
   useEffect(() => {
-    // Complaints load first, so a page never shows one as missing while the saved ones are read.
     const stop = startDemo();
     hydrateTheme();
     hydrateSession();
+    refreshAccount();
     return stop;
   }, []);
+
+  // Load the complaints once we know who is signed in, and again if that or their role changes.
+  useEffect(() => {
+    if (hydrated) void syncComplaints(accountId);
+  }, [hydrated, accountId, role]);
 
   return <Toaster />;
 }

@@ -4,12 +4,18 @@ import Link from "next/link";
 import { useCallback, useRef, useState } from "react";
 import { ChevronIcon } from "@/components/ui/icons";
 import { useDismiss } from "@/components/ui/useDismiss";
+import { signOutEverywhere } from "@/lib/auth";
 import { PERSONAS, ROLE_LABEL } from "@/lib/people";
-import { signOut } from "@/lib/store/session";
+import { useSession } from "@/lib/store/hooks";
 import type { Role } from "@/lib/types";
 
 export function AccountMenu({ role }: { role: Role }) {
   const persona = PERSONAS[role];
+  const accountName = useSession().account?.name;
+  // A real account shows its own name; a demo account shows the demo person.
+  const name = accountName ?? persona.name;
+  const initials = accountName ? initialsOf(accountName) : persona.initials;
+  const detail = accountName ? ROLE_LABEL[role] : `${persona.title}, ${persona.corporation}`;
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const close = useCallback(() => setOpen(false), []);
@@ -28,20 +34,20 @@ export function AccountMenu({ role }: { role: Role }) {
           aria-hidden="true"
           className="grid h-8 w-8 place-items-center rounded-full bg-survey font-display text-sm font-bold text-road"
         >
-          {persona.initials}
+          {initials}
         </span>
         <span className="hidden text-left leading-tight lg:block">
-          <span className="block text-sm font-semibold">{persona.name}</span>
+          <span className="block text-sm font-semibold">{name}</span>
           <span className="block text-xs text-on-road/70">{ROLE_LABEL[role]}</span>
         </span>
-        <span className="sr-only lg:hidden">{persona.name}, account menu</span>
+        <span className="sr-only lg:hidden">{name}, account menu</span>
         <ChevronIcon size={16} className="text-on-road/70" />
       </button>
       {open && (
         <div className="absolute right-0 z-50 mt-2 w-64 rounded-ui border border-line bg-panel p-1 text-ink shadow-lift">
           <div className="px-3 py-2.5">
-            <p className="font-semibold">{persona.name}</p>
-            <p className="text-sm text-muted">{persona.title}, {persona.corporation}</p>
+            <p className="font-semibold">{name}</p>
+            <p className="text-sm text-muted">{detail}</p>
           </div>
           <div className="border-t border-line pt-1">
             <Link
@@ -54,7 +60,7 @@ export function AccountMenu({ role }: { role: Role }) {
             <button
               type="button"
               onClick={() => {
-                signOut();
+                void signOutEverywhere();
                 close();
               }}
               className="block w-full rounded-ui px-3 py-2 text-left hover:bg-wash"
@@ -66,4 +72,13 @@ export function AccountMenu({ role }: { role: Role }) {
       )}
     </div>
   );
+}
+
+function initialsOf(name: string): string {
+  return name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((word) => word[0].toUpperCase())
+    .join("");
 }
