@@ -14,3 +14,10 @@ export default function DashboardPage() {
     </RoleGate>
   );
 }
+useEffect(() => {
+  // Automatically pop up when there is unassigned work waiting
+  const firstUnassigned = tickets.find((t) => t.status === 'unassigned');
+  if (firstUnassigned) {
+    setActiveAssignTicket(firstUnassigned);
+  }
+}, [tickets]);
