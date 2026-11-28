@@ -4,7 +4,7 @@ import { useMemo, useSyncExternalStore } from "react";
 import { buildHotspots } from "../hotspots";
 import { PLACES } from "../places";
 import { MINUTE_MS } from "../time";
-import { NO_COMPLAINTS, clock, demo } from "./demo";
+import { NO_COMPLAINTS, clock, demo, ready } from "./demo";
 import { session } from "./session";
 import { theme } from "./theme";
 import { toasts } from "./toasts";
@@ -15,6 +15,11 @@ export function useSession() {
 
 export function useComplaints() {
   return useSyncExternalStore(demo.subscribe, demo.get, () => NO_COMPLAINTS);
+}
+
+/** False while the complaints are still being loaded, so a page does not show "none" too early. */
+export function useComplaintsReady() {
+  return useSyncExternalStore(ready.subscribe, ready.get, () => false);
 }
 
 export function useHotspots() {

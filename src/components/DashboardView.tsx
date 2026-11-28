@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { HotspotWatch } from "@/components/home/HotspotWatch";
 import { TicketQueue } from "@/components/TicketQueue";
-import { PERSONAS, ROLE_LABEL } from "@/lib/people";
+import { ROLE_LABEL, displayName } from "@/lib/people";
 import { summarize } from "@/lib/queue";
 import { useComplaints, useNowIso, useSession } from "@/lib/store/hooks";
 import type { Corporation, Role } from "@/lib/types";
@@ -18,7 +18,7 @@ export function DashboardView() {
 function Dashboard({ role }: { role: Role }) {
   const all = useComplaints();
   const now = useNowIso();
-  const persona = PERSONAS[role];
+  const name = displayName(role, useSession().account);
   const [corporation, setCorporation] = useState<Corporation | "all">("all");
 
   const complaints = corporation === "all" ? all : all.filter((c) => c.corporation === corporation);
@@ -41,7 +41,7 @@ function Dashboard({ role }: { role: Role }) {
       <header>
         <h1 className="text-4xl font-bold sm:text-5xl">Dashboard</h1>
         <p className="mt-2 text-lg text-muted">
-          {persona.name}, {ROLE_LABEL[role].toLowerCase()}
+          {name}, {ROLE_LABEL[role].toLowerCase()}
         </p>
       </header>
 

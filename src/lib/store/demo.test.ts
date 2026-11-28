@@ -1,5 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+// The database layer needs a real Supabase client; these tests cover the in-browser demo only.
+vi.mock("@/lib/remote", () => ({
+  loadComplaints: vi.fn(async () => []),
+  fileComplaint: vi.fn(),
+  advanceComplaint: vi.fn(async () => null),
+  uploadPhoto: vi.fn(),
+}));
+
 /** The store runs in the browser, so give it a window and a localStorage to use. */
 function installBrowser() {
   const data = new Map<string, string>();
@@ -67,6 +75,8 @@ describe("the browser store", () => {
 
     const two = await freshStore();
     const stopTwo = two.startDemo();
+    await two.syncComplaints(null);
+    expect(two.ready.get()).toBe(true);
     expect(two.demo.get().map((c) => c.id)).toEqual(["SG-0001"]);
     stopTwo();
   });

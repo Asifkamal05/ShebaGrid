@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
-import { PERSONAS, ROLE_LABEL } from "@/lib/people";
+import { ROLE_LABEL, displayName } from "@/lib/people";
 import { useSession } from "@/lib/store/hooks";
 import type { Role } from "@/lib/types";
 
@@ -17,7 +17,7 @@ interface Props {
 
 /** Keeps a page for the roles it is meant for. Checked in the browser, so not real security. */
 export function RoleGate({ allow, subject, children }: Props) {
-  const { hydrated, role } = useSession();
+  const { hydrated, role, account } = useSession();
   const pathname = usePathname();
   const next = encodeURIComponent(pathname);
 
@@ -34,7 +34,7 @@ export function RoleGate({ allow, subject, children }: Props) {
         </h1>
         <p className="mt-3 text-lg text-muted">
           {role
-            ? `You are signed in as ${PERSONAS[role].name}, ${ROLE_LABEL[role].toLowerCase()}.`
+            ? `You are signed in as ${displayName(role, account)}, ${ROLE_LABEL[role].toLowerCase()}.`
             : `${subject.charAt(0).toUpperCase()}${subject.slice(1)} is for signed-in ${audience}.`}
         </p>
         <Link

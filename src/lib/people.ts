@@ -32,6 +32,11 @@ export const PERSONAS: Record<Role, Persona> = {
   },
 };
 
+/** The name to show for whoever is signed in: their own for an account, the demo persona's otherwise. */
+export function displayName(role: Role, account: { name: string } | null | undefined): string {
+  return account?.name ?? PERSONAS[role].name;
+}
+
 export const ROLES: Role[] = ["resident", "engineer", "senior", "official"];
 
 export const ROLE_LABEL: Record<Role, string> = {
@@ -58,10 +63,16 @@ export function roleHome(role: Role): string {
 export const RESIDENTS: Role[] = ["resident"];
 export const OFFICERS: Role[] = ["engineer", "senior", "official"];
 
-/** Whether a role may open a page. The prototype checks this in the browser. */
+/** Whether a role may open a page. The server checks this before the page is sent. */
 export function canOpen(role: Role, path: string): boolean {
   if (path === "/report" || path === "/complaints") return role === "resident";
   if (path.startsWith("/complaints/")) return true;
   if (path.startsWith("/dashboard") || path.startsWith("/hotspots")) return isOfficer(role);
   return true;
+}
+
+/** Where to send someone who may not open this page, or null if they may. */
+export function gateRedirect(role: Role | null, path: string): string | null {
+  if (!role) return `/login?next=${encodeURIComponent(path)}`;
+  return canOpen(role, path) ? null : roleHome(role);
 }

@@ -3,7 +3,7 @@ import { NOW, complaint, MIRPUR } from "./fixtures";
 import { offsetMeters } from "./geo";
 import { complaintsNear } from "./hotspots";
 import { SERVICE_AREA, ZONES, inServiceArea, getZone } from "./places";
-import { createComplaint, nextComplaintId } from "./ticket";
+import { createComplaint, nextComplaintId, isMine } from "./ticket";
 
 describe("nextComplaintId", () => {
   it("starts at SG-0001 when nothing has been filed", () => {
@@ -79,5 +79,21 @@ describe("the service area", () => {
     expect(inServiceArea({ lat: 22.3584, lng: 91.8216 })).toBe(false);
     expect(inServiceArea({ lat: 24.9, lng: 91.87 })).toBe(false);
     expect(inServiceArea({ lat: SERVICE_AREA.north + 0.01, lng: 90.4 })).toBe(false);
+  });
+});
+
+describe("isMine", () => {
+  const base = createComplaint({ lat: 23.8069, lng: 90.3687, category: "pothole", description: "A deep hole", urgency: 3, mine: true }, [], "2026-11-28T08:00:00.000Z");
+
+  it("keeps the demo resident's complaints apart from real accounts", () => {
+    expect(isMine(base, null)).toBe(true);
+    expect(isMine(base, "user-1")).toBe(false);
+  });
+
+  it("matches a complaint to the account that filed it", () => {
+    const filed = { ...base, reporterId: "user-1" };
+    expect(isMine(filed, "user-1")).toBe(true);
+    expect(isMine(filed, "user-2")).toBe(false);
+    expect(isMine(filed, null)).toBe(false);
   });
 });

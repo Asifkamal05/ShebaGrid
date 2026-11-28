@@ -32,6 +32,15 @@ export function getZone(id: string): Zone {
   return zone;
 }
 
+/** The area details saved on a person's profile for the zone they picked. */
+export function zoneDetails(zone: Zone | undefined) {
+  return {
+    area: zone?.name ?? null,
+    ward: zone ? String(zone.ward) : null,
+    corporation: zone?.corporation ?? null,
+  };
+}
+
 /** A box around Dhaka North and Dhaka South. Reports outside it are turned away. */
 export const SERVICE_AREA = { south: 23.68, north: 23.91, west: 90.33, east: 90.5 };
 

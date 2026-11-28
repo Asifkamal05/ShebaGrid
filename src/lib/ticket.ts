@@ -22,6 +22,7 @@ export interface NewComplaint extends LatLng {
   /** Defaults to "Category near Area". */
   title?: string;
   mine?: boolean;
+  reporterId?: string;
   photo?: string;
 }
 
@@ -55,6 +56,12 @@ export function createComplaint(
     ...(input.photo ? { photo: input.photo } : {}),
     repeatAfterRepair: cameBack,
     mine: input.mine ?? false,
+    ...(input.reporterId ? { reporterId: input.reporterId } : {}),
     history: [{ status: "open", at: now }],
   };
+}
+
+/** True if the signed-in resident filed it: their account id, or null for the demo resident. */
+export function isMine(complaint: Complaint, accountId: string | null): boolean {
+  return complaint.mine && (complaint.reporterId ?? null) === accountId;
 }

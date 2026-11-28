@@ -7,7 +7,8 @@ import { StatusChip } from "@/components/StatusChip";
 import { Deadline } from "@/components/ui/Deadline";
 import { CATEGORY_LABEL, formatDateTime } from "@/lib/format";
 import { isClosed } from "@/lib/sla";
-import { useComplaints } from "@/lib/store/hooks";
+import { useComplaints, useComplaintsReady, useSession } from "@/lib/store/hooks";
+import { isMine } from "@/lib/ticket";
 
 type Filter = "all" | "active" | "closed";
 
@@ -22,14 +23,16 @@ const matches = (filter: Filter, closed: boolean) =>
 
 export function MyComplaints() {
   const all = useComplaints();
+  const ready = useComplaintsReady();
+  const accountId = useSession().account?.id ?? null;
   const [filter, setFilter] = useState<Filter>("all");
 
   const mine = useMemo(
     () =>
       all
-        .filter((c) => c.mine)
+        .filter((c) => isMine(c, accountId))
         .sort((a, b) => Date.parse(b.reportedAt) - Date.parse(a.reportedAt)),
-    [all],
+    [all, accountId],
   );
   const shown = mine.filter((c) => matches(filter, isClosed(c.status)));
 
@@ -55,7 +58,9 @@ export function MyComplaints() {
         ))}
       </div>
 
-      {shown.length === 0 ? (
+      {!ready && shown.length === 0 ? (
+        <p role="status" className="py-10 text-muted">Loading your complaints</p>
+      ) : shown.length === 0 ? (
         <p className="py-10 text-muted">
           Nothing here yet.{" "}
           <Link href="/report" className="font-semibold text-brand-ink underline underline-offset-2">
