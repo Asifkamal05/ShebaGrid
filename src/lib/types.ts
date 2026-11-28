@@ -59,8 +59,12 @@ export interface Complaint extends LatLng {
   photo?: string;
   /** The same spot was reported again after a repair was marked done. */
   repeatAfterRepair: boolean;
-  /** True for complaints filed from this browser's resident account. */
+  /** True for complaints filed from this browser by a resident. */
   mine: boolean;
+  /** The Supabase user who filed it. Missing for the demo resident's complaints. */
+  reporterId?: string;
+  /** The row id in the database. Missing for complaints kept in the browser. */
+  dbId?: string;
   history: StatusEvent[];
 }
 

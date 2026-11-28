@@ -7,11 +7,11 @@ import { Deadline } from "@/components/ui/Deadline";
 import { UrgencyMeter } from "@/components/UrgencyMeter";
 import { CATEGORY_LABEL } from "@/lib/format";
 import { CORPORATIONS } from "@/lib/names";
-import { PERSONAS } from "@/lib/people";
+import { displayName } from "@/lib/people";
 import { actionFor, compareByPriority } from "@/lib/queue";
 import { isClosed, isOverdue } from "@/lib/sla";
 import { moveTicket } from "@/lib/store/demo";
-import { useComplaints, useNowIso } from "@/lib/store/hooks";
+import { useComplaints, useComplaintsReady, useNowIso, useSession } from "@/lib/store/hooks";
 import type { Complaint, Corporation, Role } from "@/lib/types";
 
 type View = "mine" | "open" | "late" | "fixed";
@@ -27,8 +27,9 @@ interface Props {
 }
 
 export function TicketQueue({ role, corporation, onCorporationChange }: Props) {
-  const persona = PERSONAS[role];
+  const name = displayName(role, useSession().account);
   const complaints = useComplaints();
+  const ready = useComplaintsReady();
   const now = useNowIso();
 
   const [view, setView] = useState<View>("mine");
@@ -177,7 +178,7 @@ export function TicketQueue({ role, corporation, onCorporationChange }: Props) {
                 {action && (
                   <button
                     type="button"
-                    onClick={() => moveTicket(c.id, { role, name: persona.name })}
+                    onClick={() => moveTicket(c.id, { role, name })}
                     className="w-full whitespace-nowrap rounded-ui border-2 border-brand-ink px-3 py-1.5 font-semibold text-brand-ink hover:bg-brand hover:text-white md:w-auto"
                   >
                     {action}
@@ -190,11 +191,13 @@ export function TicketQueue({ role, corporation, onCorporationChange }: Props) {
       </ul>
       {rows.length === 0 && (
         <p className="py-10 text-muted">
-          {complaints.length === 0
-            ? "No complaints have been filed yet."
-            : view === "mine"
-              ? "Nothing needs your action."
-              : "No tickets match."}
+          {!ready
+            ? "Loading complaints"
+            : complaints.length === 0
+              ? "No complaints have been filed yet."
+              : view === "mine"
+                ? "Nothing needs your action."
+                : "No tickets match."}
         </p>
       )}
       {rows.length > limit && (

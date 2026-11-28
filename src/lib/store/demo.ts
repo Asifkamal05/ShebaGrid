@@ -1,11 +1,13 @@
 import { actionFor, actorFor, advance, escalateOverdue } from "../queue";
+import { advanceComplaint, fileComplaint, loadComplaints } from "../remote";
 import { STATUS_LABEL } from "../sla";
 import { createComplaint, type NewComplaint } from "../ticket";
 import type { Complaint, Role } from "../types";
 import { createStore } from "./create-store";
 import { pushToast } from "./toasts";
 
-// The prototype's stand-in for a backend: complaints live in this browser only.
+// The complaints the screens show. A signed-in account reads and writes them in the
+// database. Demo accounts have no account, so their complaints stay in this browser.
 
 const KEY = "shebagrid.demo";
 const TICK_MS = 30_000;
@@ -14,8 +16,14 @@ export const NO_COMPLAINTS: Complaint[] = [];
 
 export const demo = createStore<Complaint[]>(NO_COMPLAINTS);
 export const clock = createStore(0);
+/** False until the complaints for the current sign-in have been loaded. */
+export const ready = createStore(false);
+
+/** The account whose complaints come from the database, or null for demo accounts. */
+let remoteAccount: string | null = null;
 
 function persist() {
+  if (remoteAccount) return;
   try {
     localStorage.setItem(KEY, JSON.stringify(demo.get()));
   } catch {
@@ -32,6 +40,62 @@ function load(): Complaint[] {
   }
 }
 
+/** Tells the person about tickets that were escalated since the list was last loaded. */
+function announceEscalations(before: Complaint[], after: Complaint[]) {
+  const was = new Map(before.map((c) => [c.id, c.status]));
+  const moved = after.filter((c) => c.status === "escalated" && was.has(c.id) && was.get(c.id) !== "escalated");
+  if (moved.length === 0) return;
+  pushToast({
+    tone: "alert",
+    text:
+      moved.length === 1
+        ? `${moved[0].id} in ${moved[0].area} missed its deadline and went to a senior engineer.`
+        : `${moved.length} tickets missed their deadline and went to a senior engineer.`,
+  });
+}
+
+/** Reloads the complaints from the database. */
+async function refreshRemote(quiet = true) {
+  const account = remoteAccount;
+  if (!account) return;
+  try {
+    const next = await loadComplaints(account);
+    if (remoteAccount !== account) return;
+    announceEscalations(demo.get(), next);
+    demo.set(next);
+  } catch {
+    if (!quiet) {
+      pushToast({ tone: "alert", text: "Could not load the complaints. Check your connection and reload." });
+    }
+  }
+}
+
+/**
+ * Loads the complaints for whoever is signed in: from the database for an account,
+ * from this browser for a demo account or a visitor.
+ */
+export async function syncComplaints(accountId: string | null) {
+  remoteAccount = accountId;
+  if (!accountId) {
+    demo.set(load());
+    ready.set(true);
+    runEscalations();
+    return;
+  }
+  ready.set(false);
+  demo.set(NO_COMPLAINTS);
+  await refreshRemote(false);
+  if (remoteAccount === accountId) ready.set(true);
+}
+
+/** Files a complaint: in the database for an account, in this browser otherwise. */
+export async function submitReport(input: NewComplaint, accountId: string | null): Promise<Complaint> {
+  if (!accountId) return submitComplaint(input);
+  const complaint = await fileComplaint(input, accountId);
+  demo.set([...demo.get(), complaint]);
+  return complaint;
+}
+
 export function submitComplaint(input: NewComplaint): Complaint {
   const complaints = demo.get();
   const complaint = createComplaint({ ...input, mine: true }, complaints, new Date().toISOString());
@@ -40,9 +104,23 @@ export function submitComplaint(input: NewComplaint): Complaint {
   return complaint;
 }
 
-export function moveTicket(id: string, actor: { role: Role; name: string }) {
+export async function moveTicket(id: string, actor: { role: Role; name: string }) {
   const current = demo.get().find((c) => c.id === id);
   if (!current || !actionFor(actor.role, current.status)) return;
+
+  if (remoteAccount) {
+    // The database decides whether this person may take the step, and records who did.
+    if (!current.dbId) return;
+    const problem = await advanceComplaint(current.dbId);
+    if (problem) {
+      pushToast({ tone: "alert", text: problem });
+      return;
+    }
+    await refreshRemote();
+    const moved = demo.get().find((c) => c.id === id);
+    if (moved) pushToast({ tone: "success", text: `${id} is now ${STATUS_LABEL[moved.status].toLowerCase()}.` });
+    return;
+  }
 
   const next = advance(current, new Date().toISOString(), actorFor(actor.role, actor.name, current));
   demo.set(demo.get().map((c) => (c.id === id ? next : c)));
@@ -50,7 +128,7 @@ export function moveTicket(id: string, actor: { role: Role; name: string }) {
   pushToast({ tone: "success", text: `${id} is now ${STATUS_LABEL[next.status].toLowerCase()}.` });
 }
 
-/** Anything late and being worked on goes to a senior engineer. */
+/** Anything late and being worked on goes to a senior engineer (browser complaints only). */
 function runEscalations() {
   const { complaints, escalated } = escalateOverdue(demo.get(), new Date().toISOString());
   if (escalated.length === 0) return;
@@ -66,15 +144,14 @@ function runEscalations() {
   });
 }
 
-/** Loads the saved complaints, then keeps the clock and deadlines current. */
+/** Keeps the clock and deadlines current. Database complaints are escalated by the database itself. */
 export function startDemo(): () => void {
-  demo.set(load());
   clock.set(Date.now());
-  runEscalations();
 
   const timer = window.setInterval(() => {
     clock.set(Date.now());
-    runEscalations();
+    if (remoteAccount) void refreshRemote();
+    else runEscalations();
   }, TICK_MS);
   return () => window.clearInterval(timer);
 }

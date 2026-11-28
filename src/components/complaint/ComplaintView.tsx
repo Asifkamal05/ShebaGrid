@@ -10,11 +10,12 @@ import { Deadline } from "@/components/ui/Deadline";
 import { UrgencyMeter } from "@/components/UrgencyMeter";
 import { CATEGORY_LABEL, formatDateTime } from "@/lib/format";
 import { complaintsNear } from "@/lib/hotspots";
-import { PERSONAS } from "@/lib/people";
+import { displayName } from "@/lib/people";
 import { actionFor } from "@/lib/queue";
 import { isClosed, slaHours } from "@/lib/sla";
 import { moveTicket } from "@/lib/store/demo";
-import { useComplaints, useHotspots, useSession } from "@/lib/store/hooks";
+import { useComplaints, useComplaintsReady, useHotspots, useSession } from "@/lib/store/hooks";
+import { isMine } from "@/lib/ticket";
 
 function Missing({ id, back }: { id: string; back: { href: string; label: string } }) {
   return (
@@ -34,9 +35,10 @@ function Missing({ id, back }: { id: string; back: { href: string; label: string
 }
 
 export function ComplaintView({ id }: { id: string }) {
-  const { role } = useSession();
+  const { role, account } = useSession();
   const complaints = useComplaints();
   const hotspots = useHotspots();
+  const ready = useComplaintsReady();
 
   const complaint = complaints.find((c) => c.id === id);
   const back =
@@ -49,9 +51,16 @@ export function ComplaintView({ id }: { id: string }) {
     [complaint, complaints, id],
   );
 
+  if (!complaint && !ready) {
+    return (
+      <p role="status" className="mx-auto max-w-xl px-4 py-16 text-lg text-muted sm:px-6">
+        Loading the complaint
+      </p>
+    );
+  }
   if (!complaint) return <Missing id={id} back={back} />;
 
-  if (role === "resident" && !complaint.mine) {
+  if (role === "resident" && !isMine(complaint, account?.id ?? null)) {
     return (
       <div className="mx-auto max-w-xl px-4 py-16 sm:px-6">
         <div className="border-l-[6px] border-survey bg-panel p-6 shadow-lift sm:p-8">
@@ -73,7 +82,7 @@ export function ComplaintView({ id }: { id: string }) {
   const finishedLate = resolvedAt ? Date.parse(resolvedAt) > Date.parse(complaint.dueAt) : false;
   const hotspot = hotspots.find((h) => h.complaintIds.includes(complaint.id));
   const action = actionFor(role, complaint.status);
-  const persona = role ? PERSONAS[role] : null;
+  const actorName = role ? displayName(role, account) : null;
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
@@ -95,7 +104,7 @@ export function ComplaintView({ id }: { id: string }) {
         <StatusChip status={complaint.status} />
       </header>
 
-      {action && persona && role && (
+      {action && actorName && role && (
         <section
           aria-labelledby="next-step"
           className="mt-6 flex flex-wrap items-center justify-between gap-4 border-l-[6px] border-signal bg-panel p-4 shadow-lift sm:px-6"
@@ -103,7 +112,7 @@ export function ComplaintView({ id }: { id: string }) {
           <h2 id="next-step" className="text-xl font-bold">Next step</h2>
           <button
             type="button"
-            onClick={() => moveTicket(complaint.id, { role, name: persona.name })}
+            onClick={() => moveTicket(complaint.id, { role, name: actorName })}
             className="rounded-ui bg-signal px-6 py-2.5 text-lg font-semibold text-road hover:brightness-110"
           >
             {action}

@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { supabase } from "@/lib/supabase";
 import { useId, useMemo, useState } from "react";
 import { CityMapLazy } from "@/components/map/CityMapLazy";
 import { CameraIcon, CheckIcon } from "@/components/ui/icons";
@@ -13,8 +12,8 @@ import { shrinkPhoto } from "@/lib/photo";
 import { ZONES, inServiceArea } from "@/lib/places";
 import { wardEngineer } from "@/lib/people";
 import { dueDate, isClosed, slaHours } from "@/lib/sla";
-import { submitComplaint } from "@/lib/store/demo";
-import { useComplaints, useNowIso } from "@/lib/store/hooks";
+import { submitReport } from "@/lib/store/demo";
+import { useComplaints, useNowIso, useSession } from "@/lib/store/hooks";
 import type { Category, Complaint, LatLng } from "@/lib/types";
 import { estimateUrgency } from "@/lib/urgency";
 
@@ -34,6 +33,7 @@ export function ReportForm() {
   const uid = useId();
   const complaints = useComplaints();
   const now = useNowIso();
+  const { account } = useSession();
 
   const [photo, setPhoto] = useState<Photo | null>(null);
   const [pin, setPin] = useState<LatLng | null>(null);
@@ -41,8 +41,9 @@ export function ReportForm() {
   const [description, setDescription] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [locating, setLocating] = useState(false);
-  
-const [locError, setLocError] = useState<string | null>(null);
+  const [locError, setLocError] = useState<string | null>(null);
+  const [sending, setSending] = useState(false);
+  const [sendError, setSendError] = useState<string | null>(null);
   const [receipt, setReceipt] = useState<Complaint | null>(null);
 
   const points = useMemo(
@@ -121,47 +122,26 @@ function useMyLocation() {
     setErrors(next);
     if (Object.keys(next).length > 0 || !pin || !category || !estimate) return;
 
-   const deadline = new Date();
-deadline.setHours(
-  deadline.getHours() + slaHours(estimate.urgency)
-);
-
-const { data, error } = await supabase
-  .from("tickets")
-  .insert([
-    {
-      reporter_id: "demo-user",
-      ward_id: null,
-      title: CATEGORY_LABEL[category],
-      description: description.trim(),
-      language: "en",
-      hazard_type: category,
-      urgency_score: estimate.urgency,
-      status: "open",
-      photo_url: photo?.url ?? null,
-      sla_deadline: deadline.toISOString(),
-
-      // May fail depending on PostGIS configuration
-      location: `POINT(${pin.lng} ${pin.lat})`,
-    },
-  ])
-  .select();
-
-if (error) {
-  console.error("Supabase insert error:", error);
-  alert(error.message);
-  return;
-}
-
-const complaint = submitComplaint({
-  ...pin,
-  category,
-  description: description.trim(),
-  urgency: estimate.urgency,
-  photo: photo?.url,
-});
-
-setReceipt(complaint);
+    setSending(true);
+    setSendError(null);
+    try {
+      const complaint = await submitReport(
+        {
+          ...pin,
+          category,
+          description: description.trim(),
+          urgency: estimate.urgency,
+          photo: photo?.url,
+          reporterId: account?.id,
+        },
+        account?.id ?? null,
+      );
+      setReceipt(complaint);
+    } catch (err) {
+      setSendError(err instanceof Error ? err.message : "The complaint could not be sent. Please try again.");
+    } finally {
+      setSending(false);
+    }
   }
 
   function reset() {
@@ -170,6 +150,7 @@ setReceipt(complaint);
     setCategory("");
     setDescription("");
     setErrors({});
+    setSendError(null);
     setReceipt(null);
   }
 
@@ -412,6 +393,7 @@ setReceipt(complaint);
               </p>
             )}
           </div>
+          {locError && <p className="text-sm text-muted">{locError}</p>}
           {(errors.pin || outside) && (
             <p className="font-medium text-signal-ink">
               {outside ? "This spot is outside Dhaka North and Dhaka South." : errors.pin}
@@ -419,11 +401,17 @@ setReceipt(complaint);
           )}
         </fieldset>
 
+        {sendError && (
+          <p role="alert" className="font-medium text-signal-ink">
+            {sendError}
+          </p>
+        )}
         <button
           type="submit"
-          className="w-full rounded-ui bg-brand px-6 py-3 text-lg font-semibold text-white hover:bg-brand-deep"
+          disabled={sending}
+          className="w-full rounded-ui bg-brand px-6 py-3 text-lg font-semibold text-white hover:bg-brand-deep disabled:opacity-60"
         >
-          Send complaint
+          {sending ? "Sending" : "Send complaint"}
         </button>
       </div>
     </form>
