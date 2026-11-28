@@ -47,11 +47,14 @@ export function VerifyWorkModal({ ticket, onClose, onUpdated }: VerifyModalProps
         </p>
 
         {ticket.proof_photo_url ? (
-          <img
-            src={ticket.proof_photo_url}
-            alt="Completion proof"
-            className="mt-4 max-h-64 w-full rounded border border-zinc-700 object-cover"
-          />
+          <>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={ticket.proof_photo_url}
+              alt="Completion proof"
+              className="mt-4 max-h-64 w-full rounded border border-zinc-700 object-cover"
+            />
+          </>
         ) : (
           <p className="mt-4 text-sm text-amber-400">No proof photo attached.</p>
         )}
