@@ -22,6 +22,9 @@ export interface ComplaintRow {
   area: string | null;
   corporation: string | null;
   ward: number | null;
+  predicted_hazard?: string | null;
+  prediction_confidence?: number | null;
+  category_overridden?: boolean | null;
   history: { status: string; at: string }[];
 }
 
@@ -42,6 +45,7 @@ const toIso = (value: string) => new Date(value).toISOString();
 /** Turns a database row into the complaint the screens show. */
 export function rowToComplaint(row: ComplaintRow, accountId: string | null): Complaint {
   const corporation: Corporation = row.corporation === "DSCC" ? "DSCC" : "DNCC";
+  const predicted = CATEGORIES.find((c) => c === row.predicted_hazard);
   return {
     id: row.code,
     dbId: row.id,
@@ -61,6 +65,13 @@ export function rowToComplaint(row: ComplaintRow, accountId: string | null): Com
     dueAt: toIso(row.due_at),
     assignee: row.assignee,
     ...(row.photo_url ? { photo: row.photo_url } : {}),
+    ...(predicted ? { predictedCategory: predicted } : {}),
+    ...(row.prediction_confidence !== null && row.prediction_confidence !== undefined
+      ? { predictionConfidence: row.prediction_confidence }
+      : {}),
+    ...(row.category_overridden !== null && row.category_overridden !== undefined
+      ? { categoryOverridden: row.category_overridden }
+      : {}),
     repeatAfterRepair: row.repeat_after_repair,
     mine: accountId !== null && row.reporter_id === accountId,
     reporterId: row.reporter_id,

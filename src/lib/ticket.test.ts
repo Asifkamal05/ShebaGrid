@@ -50,6 +50,24 @@ describe("createComplaint", () => {
     expect(withPhoto.photo).toBe("data:image/jpeg;base64,AA");
   });
 
+  it("still files without the AI photo check fields", () => {
+    const c = createComplaint(input, [], NOW);
+    expect("predictedCategory" in c).toBe(false);
+    expect("predictionConfidence" in c).toBe(false);
+    expect("categoryOverridden" in c).toBe(false);
+  });
+
+  it("keeps the AI photo check fields when the form sends them", () => {
+    const c = createComplaint(
+      { ...input, predictedCategory: "pothole", predictionConfidence: 0.87, categoryOverridden: true },
+      [],
+      NOW,
+    );
+    expect(c.predictedCategory).toBe("pothole");
+    expect(c.predictionConfidence).toBe(0.87);
+    expect(c.categoryOverridden).toBe(true);
+  });
+
   it("marks a report as 'came back' when a repair was recorded at the same spot", () => {
     const fixed = complaint("verified", { at: MIRPUR });
     expect(createComplaint(input, [fixed], NOW).repeatAfterRepair).toBe(true);
