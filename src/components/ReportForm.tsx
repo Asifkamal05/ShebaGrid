@@ -1,10 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useId, useMemo, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 import { CityMapLazy } from "@/components/map/CityMapLazy";
-import { CameraIcon, CheckIcon } from "@/components/ui/icons";
+import { CameraIcon, CheckIcon, SparkIcon, WarningIcon } from "@/components/ui/icons";
 import { UrgencyMeter } from "@/components/UrgencyMeter";
+import { classifyPhoto } from "@/lib/classifier";
+import { decide } from "@/lib/classifier-rules";
 import { CATEGORY_LABEL, formatDateTime } from "@/lib/format";
 import { nearestZone } from "@/lib/geo";
 import { HOTSPOT_MIN_REPORTS, complaintsNear } from "@/lib/hotspots";
@@ -29,6 +31,12 @@ interface Photo {
   name: string;
 }
 
+/** Where the on-device AI photo check has got to. */
+type Verify = "idle" | "running" | "done" | "unsure" | "unavailable";
+
+/** The AI gives up after this long, so a slow phone never blocks sending. */
+const VERIFY_TIMEOUT_MS = 15_000;
+
 export function ReportForm() {
   const uid = useId();
   const complaints = useComplaints();
@@ -45,6 +53,12 @@ export function ReportForm() {
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
   const [receipt, setReceipt] = useState<Complaint | null>(null);
+  const [verify, setVerify] = useState<Verify>("idle");
+  const [predicted, setPredicted] = useState<{ category: Category; confidence: number } | null>(null);
+  /** Counts photos, so a late answer about an old photo is ignored. */
+  const request = useRef(0);
+  /** The type the resident picked themselves, so the AI never overwrites it. */
+  const chosenByHand = useRef<Category | null>(null);
 
   const points = useMemo(
     () =>
@@ -67,6 +81,10 @@ export function ReportForm() {
   const estimate = category ? estimateUrgency(description, category) : null;
   const dueAt = estimate ? dueDate(now, estimate.urgency) : null;
 
+  /** True when the resident's type differs from the AI's guess, before or after it arrived. */
+  const overridden = predicted !== null && category !== "" && category !== predicted.category;
+  const verifying = verify === "running";
+
   const clearError = (key: string) => setErrors((e) => (e[key] ? { ...e, [key]: "" } : e));
 
  function placePin(point: LatLng) {
@@ -78,13 +96,57 @@ export function ReportForm() {
   async function chooseFile(file: File | undefined) {
     if (!file) return;
     setErrors((e) => ({ ...e, photo: "" }));
+    let url: string;
     try {
-      const url = await shrinkPhoto(file);
-      setPhoto({ url, name: file.name });
+      url = await shrinkPhoto(file);
     } catch {
       setPhoto(null);
       setErrors((e) => ({ ...e, photo: "That file could not be read as a photo. Try a JPG or PNG." }));
+      return;
     }
+    // The preview comes first; the check runs behind it.
+    setPhoto({ url, name: file.name });
+    verifyPhoto(url);
+  }
+
+  /**
+   * Runs the on-device AI photo check. Each photo gets a number, and a result is used only
+   * while its number is still the newest, so replacing the photo drops stale answers.
+   */
+  function verifyPhoto(url: string) {
+    const ticket = ++request.current;
+    let timedOut = false;
+    setVerify("running");
+    setPredicted(null);
+    // Drop a type that the previous photo's guess had picked; the resident's own choice stays.
+    if (chosenByHand.current === null) setCategory("");
+
+    const timer = window.setTimeout(() => {
+      if (request.current !== ticket) return;
+      timedOut = true;
+      setVerify("unavailable");
+    }, VERIFY_TIMEOUT_MS);
+
+    classifyPhoto(url)
+      .then((result) => {
+        if (request.current !== ticket || timedOut) return;
+        const decision = decide(result);
+        if (decision.kind === "unsure") {
+          setPredicted(null);
+          setVerify("unsure");
+          return;
+        }
+        setVerify("done");
+        setPredicted({ category: decision.category, confidence: decision.confidence });
+        // A choice made before the answer arrived stands.
+        if (chosenByHand.current === null) setCategory(decision.category);
+      })
+      .catch(() => {
+        if (request.current !== ticket || timedOut) return;
+        setVerify("unavailable");
+        setPredicted(null);
+      })
+      .finally(() => window.clearTimeout(timer));
   }
 function useMyLocation() {
     setLocError(null);
@@ -133,6 +195,13 @@ function useMyLocation() {
           urgency: estimate.urgency,
           photo: photo?.url,
           reporterId: account?.id,
+          ...(predicted
+            ? {
+                predictedCategory: predicted.category,
+                predictionConfidence: predicted.confidence,
+                categoryOverridden: overridden,
+              }
+            : {}),
         },
         account?.id ?? null,
       );
@@ -145,13 +214,18 @@ function useMyLocation() {
   }
 
   function reset() {
+    // Ignores any check still running for the photo being cleared.
+    request.current += 1;
     setPhoto(null);
     setPin(null);
     setCategory("");
+    chosenByHand.current = null;
     setDescription("");
     setErrors({});
     setSendError(null);
     setReceipt(null);
+    setVerify("idle");
+    setPredicted(null);
   }
 
   if (receipt) {
@@ -249,6 +323,40 @@ function useMyLocation() {
               <p className="mt-1 truncate text-sm text-muted">{photo.name}</p>
             </div>
           )}
+
+          {photo && verify !== "idle" && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="mt-3 flex items-start gap-2 rounded-ui border border-line bg-panel px-3 py-2.5"
+            >
+              {verify === "running" && (
+                <span
+                  aria-hidden="true"
+                  className="mt-1 inline-block size-4 shrink-0 animate-spin rounded-full border-2 border-brand-ink border-t-transparent motion-reduce:animate-none"
+                />
+              )}
+              {verify === "done" && predicted && (
+                <SparkIcon size={18} className="mt-0.5 shrink-0 text-brand-ink" />
+              )}
+              {(verify === "unsure" || verify === "unavailable") && (
+                <WarningIcon size={18} className="mt-0.5 shrink-0 text-survey-ink" />
+              )}
+              <p className="text-sm">
+                {verify === "running" && "AI image verification is in progress..."}
+                {verify === "done" && predicted && (
+                  <>
+                    AI result: {CATEGORY_LABEL[predicted.category]} (
+                    {Math.round(predicted.confidence * 100)}% sure). You can change it below.
+                  </>
+                )}
+                {verify === "unsure" &&
+                  "The AI was not sure about this photo. Please choose the problem type below."}
+                {verify === "unavailable" &&
+                  "AI photo check isn't available right now. Please choose the problem type below."}
+              </p>
+            </div>
+          )}
         </fieldset>
 
         <fieldset>
@@ -269,11 +377,19 @@ function useMyLocation() {
                     checked={category === value}
                     onChange={() => {
                       setCategory(value);
+                      chosenByHand.current = value;
                       clearError("category");
                     }}
                     className="mt-1.5 self-start accent-brand"
                   />
-                  <span className="font-semibold">{CATEGORY_LABEL[value]}</span>
+                  <span className="font-semibold">
+                    {CATEGORY_LABEL[value]}
+                    {verify === "done" && predicted?.category === value && (
+                      <span className="ml-2 rounded-ui border border-brand-ink px-1.5 py-0.5 text-xs font-semibold text-brand-ink">
+                        AI suggestion
+                      </span>
+                    )}
+                  </span>
                 </label>
               ))}
             </div>
@@ -408,10 +524,10 @@ function useMyLocation() {
         )}
         <button
           type="submit"
-          disabled={sending}
+          disabled={sending || verifying}
           className="w-full rounded-ui bg-brand px-6 py-3 text-lg font-semibold text-white hover:bg-brand-deep disabled:opacity-60"
         >
-          {sending ? "Sending" : "Send complaint"}
+          {verifying ? "Verifying photo..." : sending ? "Sending" : "Send complaint"}
         </button>
       </div>
     </form>

@@ -7,6 +7,7 @@ import { RiskRing } from "@/components/marks";
 import { StatusChip } from "@/components/StatusChip";
 import { Timeline } from "@/components/Timeline";
 import { Deadline } from "@/components/ui/Deadline";
+import { SparkIcon } from "@/components/ui/icons";
 import { UrgencyMeter } from "@/components/UrgencyMeter";
 import { CATEGORY_LABEL, formatDateTime } from "@/lib/format";
 import { complaintsNear } from "@/lib/hotspots";
@@ -173,6 +174,21 @@ export function ComplaintView({ id }: { id: string }) {
                 <div className="grid gap-1 py-3 sm:grid-cols-[11rem_1fr]">
                   <dt className="font-semibold">Came back</dt>
                   <dd>Reported again after an earlier repair was marked done.</dd>
+                </div>
+              )}
+              {complaint.predictedCategory && (
+                <div className="grid gap-1 py-3 sm:grid-cols-[11rem_1fr]">
+                  <dt className="font-semibold">Photo check</dt>
+                  <dd className="flex flex-wrap items-center gap-2">
+                    <SparkIcon size={18} className="shrink-0 text-brand-ink" />
+                    <span>
+                      AI photo check: {CATEGORY_LABEL[complaint.predictedCategory]}
+                      {complaint.predictionConfidence !== undefined &&
+                        ` (${Math.round(complaint.predictionConfidence * 100)}% sure)`}
+                      .
+                    </span>
+                    {complaint.categoryOverridden && <span className="text-muted">Changed by the resident.</span>}
+                  </dd>
                 </div>
               )}
             </dl>

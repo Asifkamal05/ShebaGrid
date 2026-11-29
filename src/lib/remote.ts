@@ -33,6 +33,11 @@ async function uploadPhoto(dataUrl: string, userId: string): Promise<string> {
 /**
  * Files a complaint. The database sets the ward, deadline, status and ticket number,
  * so only what the resident wrote is sent.
+ *
+ * The AI photo check runs in the browser, so `predicted_hazard`,
+ * `prediction_confidence` and `category_overridden` are advisory only. They are shown to
+ * staff to compare with the resident's choice; they must never be used for security
+ * decisions, for the SLA, or to change a ticket's status.
  */
 export async function fileComplaint(input: NewComplaint, userId: string): Promise<Complaint> {
   const zone = nearestZone(input, ZONES);
@@ -49,6 +54,13 @@ export async function fileComplaint(input: NewComplaint, userId: string): Promis
       urgency_score: input.urgency,
       photo_url: photoUrl,
       location: `POINT(${input.lng} ${input.lat})`,
+      ...(input.predictedCategory ? { predicted_hazard: input.predictedCategory } : {}),
+      ...(input.predictionConfidence !== undefined
+        ? { prediction_confidence: input.predictionConfidence }
+        : {}),
+      ...(input.categoryOverridden !== undefined
+        ? { category_overridden: input.categoryOverridden }
+        : {}),
     })
     .select("id")
     .single();

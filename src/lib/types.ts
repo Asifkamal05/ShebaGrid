@@ -65,6 +65,12 @@ export interface Complaint extends LatLng {
   reporterId?: string;
   /** The row id in the database. Missing for complaints kept in the browser. */
   dbId?: string;
+  /** What the on-device photo check guessed. Advisory only, and missing for old rows. */
+  predictedCategory?: Category;
+  /** How sure that guess was, from 0 to 1. */
+  predictionConfidence?: number;
+  /** The resident picked a type other than the AI's guess. */
+  categoryOverridden?: boolean;
   history: StatusEvent[];
 }
 

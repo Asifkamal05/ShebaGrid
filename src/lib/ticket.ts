@@ -24,6 +24,10 @@ export interface NewComplaint extends LatLng {
   mine?: boolean;
   reporterId?: string;
   photo?: string;
+  /** The on-device photo check's guess. Advisory only; never used for rules. */
+  predictedCategory?: Category;
+  predictionConfidence?: number;
+  categoryOverridden?: boolean;
 }
 
 /** Build a new open ticket: matched to its ward, with a deadline from its urgency. */
@@ -54,6 +58,13 @@ export function createComplaint(
     dueAt: dueDate(now, input.urgency),
     assignee: null,
     ...(input.photo ? { photo: input.photo } : {}),
+    ...(input.predictedCategory ? { predictedCategory: input.predictedCategory } : {}),
+    ...(input.predictionConfidence !== undefined
+      ? { predictionConfidence: input.predictionConfidence }
+      : {}),
+    ...(input.categoryOverridden !== undefined
+      ? { categoryOverridden: input.categoryOverridden }
+      : {}),
     repeatAfterRepair: cameBack,
     mine: input.mine ?? false,
     ...(input.reporterId ? { reporterId: input.reporterId } : {}),

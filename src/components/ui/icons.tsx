@@ -58,3 +58,19 @@ export const CheckIcon = (p: IconProps) => (
     <path d="M5 12.5l4.5 4.5L19 7.5" />
   </Icon>
 );
+
+/** The AI photo check: a small spark, so the line is not colour-only. */
+export const SparkIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M12 3.5l1.8 4.7 4.7 1.8-4.7 1.8-1.8 4.7-1.8-4.7L5.5 10l4.7-1.8z" />
+    <path d="M18.5 16.5l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z" />
+  </Icon>
+);
+
+/** Something the resident should look at, such as the AI being unsure. */
+export const WarningIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M12 4.5l8.5 15h-17z" />
+    <path d="M12 10v4.5M12 17.2v.3" />
+  </Icon>
+);

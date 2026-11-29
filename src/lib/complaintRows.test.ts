@@ -65,6 +65,31 @@ describe("rowToComplaint", () => {
     expect(c).toMatchObject({ category: "other", area: "Unknown area", ward: 0, corporation: "DNCC", zoneId: "", urgency: 5, status: "open" });
     expect(c.photo).toBeUndefined();
   });
+
+  it("reads the AI photo check columns when the view has them", () => {
+    const c = rowToComplaint(
+      { ...row, predicted_hazard: "open-manhole", prediction_confidence: 0.87, category_overridden: true },
+      "user-1",
+    );
+    expect(c.predictedCategory).toBe("open-manhole");
+    expect(c.predictionConfidence).toBe(0.87);
+    expect(c.categoryOverridden).toBe(true);
+  });
+
+  it("leaves the AI fields out for rows without them", () => {
+    const c = rowToComplaint(
+      { ...row, predicted_hazard: null, prediction_confidence: null, category_overridden: null },
+      "user-1",
+    );
+    expect(c.predictedCategory).toBeUndefined();
+    expect(c.predictionConfidence).toBeUndefined();
+    expect(c.categoryOverridden).toBeUndefined();
+  });
+
+  it("ignores an AI hazard the app does not know", () => {
+    const c = rowToComplaint({ ...row, predicted_hazard: "streetlight" }, "user-1");
+    expect(c.predictedCategory).toBeUndefined();
+  });
 });
 
 describe("languageOf", () => {
