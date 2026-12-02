@@ -71,6 +71,8 @@ export interface Complaint extends LatLng {
   predictionConfidence?: number;
   /** The resident picked a type other than the AI's guess. */
   categoryOverridden?: boolean;
+  /** SHA-256 of the normalised photo bytes, used to spot the same photo again. */
+  photoHash?: string;
   history: StatusEvent[];
 }
 

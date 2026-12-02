@@ -28,6 +28,8 @@ export interface NewComplaint extends LatLng {
   predictedCategory?: Category;
   predictionConfidence?: number;
   categoryOverridden?: boolean;
+  /** SHA-256 of the normalised photo bytes, for duplicate detection. */
+  photoHash?: string;
 }
 
 /** Build a new open ticket: matched to its ward, with a deadline from its urgency. */
@@ -65,6 +67,7 @@ export function createComplaint(
     ...(input.categoryOverridden !== undefined
       ? { categoryOverridden: input.categoryOverridden }
       : {}),
+    ...(input.photoHash ? { photoHash: input.photoHash } : {}),
     repeatAfterRepair: cameBack,
     mine: input.mine ?? false,
     ...(input.reporterId ? { reporterId: input.reporterId } : {}),
