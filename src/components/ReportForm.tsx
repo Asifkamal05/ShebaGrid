@@ -1,21 +1,31 @@
 "use client";
 
 import Link from "next/link";
-import { useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { DuplicateWarning } from "@/components/DuplicateWarning";
 import { CityMapLazy } from "@/components/map/CityMapLazy";
 import { CameraIcon, CheckIcon, SparkIcon, WarningIcon } from "@/components/ui/icons";
 import { UrgencyMeter } from "@/components/UrgencyMeter";
 import { classifyPhoto } from "@/lib/classifier";
 import { decide } from "@/lib/classifier-rules";
+import {
+  DuplicateReportError,
+  detectLocalDuplicates,
+  hashPhotoDataUrl,
+  localDuplicateInfo,
+  type DuplicateInfo,
+} from "@/lib/duplicate-detection";
 import { CATEGORY_LABEL, formatDateTime } from "@/lib/format";
 import { nearestZone } from "@/lib/geo";
 import { HOTSPOT_MIN_REPORTS, complaintsNear } from "@/lib/hotspots";
 import { shrinkPhoto } from "@/lib/photo";
 import { ZONES, inServiceArea } from "@/lib/places";
 import { wardEngineer } from "@/lib/people";
+import { checkDuplicateRemote } from "@/lib/remote";
 import { dueDate, isClosed, slaHours } from "@/lib/sla";
 import { submitReport } from "@/lib/store/demo";
 import { useComplaints, useNowIso, useSession } from "@/lib/store/hooks";
+import { isMine } from "@/lib/ticket";
 import type { Category, Complaint, LatLng } from "@/lib/types";
 import { estimateUrgency } from "@/lib/urgency";
 
@@ -37,11 +47,18 @@ type Verify = "idle" | "running" | "done" | "unsure" | "unavailable";
 /** The AI gives up after this long, so a slow phone never blocks sending. */
 const VERIFY_TIMEOUT_MS = 15_000;
 
+/** Where the duplicate check has got to. */
+type DuplicateCheck = "idle" | "checking" | "clear" | "duplicate" | "error";
+
+/** Wait this long after the pin moves before asking the database, so dragging is not chatty. */
+const LOCATION_CHECK_DELAY_MS = 400;
+
 export function ReportForm() {
   const uid = useId();
   const complaints = useComplaints();
   const now = useNowIso();
-  const { account } = useSession();
+  const { role, account } = useSession();
+  const accountId = account?.id ?? null;
 
   const [photo, setPhoto] = useState<Photo | null>(null);
   const [pin, setPin] = useState<LatLng | null>(null);
@@ -55,10 +72,20 @@ export function ReportForm() {
   const [receipt, setReceipt] = useState<Complaint | null>(null);
   const [verify, setVerify] = useState<Verify>("idle");
   const [predicted, setPredicted] = useState<{ category: Category; confidence: number } | null>(null);
+  const [photoHash, setPhotoHash] = useState<string | null>(null);
+  const [duplicateCheck, setDuplicateCheck] = useState<DuplicateCheck>("idle");
+  const [duplicate, setDuplicate] = useState<DuplicateInfo | null>(null);
+  const [duplicateDismissed, setDuplicateDismissed] = useState(false);
   /** Counts photos, so a late answer about an old photo is ignored. */
   const request = useRef(0);
+  /** Counts duplicate checks, so a late answer about an old photo or pin is ignored. */
+  const duplicateRequest = useRef(0);
+  /** Stops a double click from sending twice. */
+  const sendingRef = useRef(false);
   /** The type the resident picked themselves, so the AI never overwrites it. */
   const chosenByHand = useRef<Category | null>(null);
+  /** The latest complaints, read by the duplicate check without re-triggering it. */
+  const complaintsRef = useRef(complaints);
 
   const points = useMemo(
     () =>
@@ -87,7 +114,68 @@ export function ReportForm() {
 
   const clearError = (key: string) => setErrors((e) => (e[key] ? { ...e, [key]: "" } : e));
 
- function placePin(point: LatLng) {
+  /** Keeps the ref current without writing it during render. */
+  useEffect(() => {
+    complaintsRef.current = complaints;
+  }, [complaints]);
+
+  /**
+   * Checks the chosen photo and pin for an existing active report. Signed-in accounts ask the
+   * database; demo accounts use the complaints already in this browser. Runs after the photo
+   * changes and, debounced, after the pin moves. A late answer for an old photo or pin is
+   * dropped by comparing request numbers.
+   */
+  useEffect(() => {
+    const spot = pin;
+    const seq = ++duplicateRequest.current;
+
+    const timer = window.setTimeout(
+      () => {
+        if (seq !== duplicateRequest.current) return;
+        if (!photoHash && !spot) {
+          setDuplicateCheck("idle");
+          return;
+        }
+        setDuplicateCheck("checking");
+        void (async () => {
+          try {
+            let info: DuplicateInfo | null = null;
+            if (accountId) {
+              info = await checkDuplicateRemote({ photoHash, point: spot });
+            } else {
+              const matches = detectLocalDuplicates(
+                { photoHash, point: spot },
+                complaintsRef.current,
+              );
+              info = localDuplicateInfo(
+                matches,
+                (complaint) =>
+                  (role !== null && role !== "resident") || isMine(complaint, accountId),
+              );
+            }
+            if (seq !== duplicateRequest.current) return;
+            if (info) {
+              setDuplicateCheck("duplicate");
+              setDuplicate(info);
+              setDuplicateDismissed(false);
+            } else {
+              setDuplicateCheck("clear");
+              setDuplicate(null);
+            }
+          } catch {
+            if (seq !== duplicateRequest.current) return;
+            // The check failing is not proof the report is unique. The submit step checks again.
+            setDuplicateCheck("error");
+          }
+        })();
+      },
+      spot ? LOCATION_CHECK_DELAY_MS : 0,
+    );
+
+    return () => window.clearTimeout(timer);
+  }, [photoHash, pin, accountId, role]);
+
+  function placePin(point: LatLng) {
     setPin(point);
     setLocError(null);
     clearError("pin");
@@ -104,6 +192,16 @@ export function ReportForm() {
       setErrors((e) => ({ ...e, photo: "That file could not be read as a photo. Try a JPG or PNG." }));
       return;
     }
+    // Fingerprint the exact normalised bytes so the same photo is recognised again.
+    let hash: string | null = null;
+    try {
+      hash = await hashPhotoDataUrl(url);
+    } catch {
+      hash = null;
+    }
+    setPhotoHash(hash);
+    setDuplicate(null);
+    setDuplicateDismissed(false);
     // The preview comes first; the check runs behind it.
     setPhoto({ url, name: file.name });
     verifyPhoto(url);
@@ -175,6 +273,7 @@ function useMyLocation() {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (sendingRef.current) return;
     const next: Record<string, string> = {};
     if (!pin) next.pin = "Place a pin on the map, or choose an area.";
     else if (outside) next.pin = "This spot is outside Dhaka North and Dhaka South.";
@@ -184,6 +283,7 @@ function useMyLocation() {
     setErrors(next);
     if (Object.keys(next).length > 0 || !pin || !category || !estimate) return;
 
+    sendingRef.current = true;
     setSending(true);
     setSendError(null);
     try {
@@ -194,6 +294,7 @@ function useMyLocation() {
           description: description.trim(),
           urgency: estimate.urgency,
           photo: photo?.url,
+          ...(photoHash ? { photoHash } : {}),
           reporterId: account?.id,
           ...(predicted
             ? {
@@ -204,11 +305,22 @@ function useMyLocation() {
             : {}),
         },
         account?.id ?? null,
+        role,
       );
       setReceipt(complaint);
     } catch (err) {
-      setSendError(err instanceof Error ? err.message : "The complaint could not be sent. Please try again.");
+      if (err instanceof DuplicateReportError) {
+        // The final, authoritative check found an active duplicate: show the warning, no ticket.
+        setDuplicate(err.info);
+        setDuplicateCheck("duplicate");
+        setDuplicateDismissed(false);
+      } else {
+        setSendError(
+          err instanceof Error ? err.message : "The complaint could not be sent. Please try again.",
+        );
+      }
     } finally {
+      sendingRef.current = false;
       setSending(false);
     }
   }
@@ -226,6 +338,10 @@ function useMyLocation() {
     setReceipt(null);
     setVerify("idle");
     setPredicted(null);
+    setPhotoHash(null);
+    setDuplicate(null);
+    setDuplicateDismissed(false);
+    setDuplicateCheck("idle");
   }
 
   if (receipt) {
@@ -517,6 +633,31 @@ function useMyLocation() {
           )}
         </fieldset>
 
+        {duplicateCheck !== "idle" && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="flex items-start gap-2 rounded-ui border border-line bg-panel px-3 py-2.5 text-sm"
+          >
+            {duplicateCheck === "checking" && (
+              <span
+                aria-hidden="true"
+                className="mt-0.5 inline-block size-4 shrink-0 animate-spin rounded-full border-2 border-brand-ink border-t-transparent motion-reduce:animate-none"
+              />
+            )}
+            {duplicateCheck === "duplicate" && (
+              <WarningIcon size={18} className="mt-0.5 shrink-0 text-survey-ink" />
+            )}
+            <p>
+              {duplicateCheck === "checking" && "Checking for an existing report..."}
+              {duplicateCheck === "clear" && "No matching active report near this spot."}
+              {duplicateCheck === "duplicate" && "This problem may already have been reported."}
+              {duplicateCheck === "error" &&
+                "The duplicate check is unavailable right now. We will check again when you send."}
+            </p>
+          </div>
+        )}
+
         {sendError && (
           <p role="alert" className="font-medium text-signal-ink">
             {sendError}
@@ -524,12 +665,22 @@ function useMyLocation() {
         )}
         <button
           type="submit"
-          disabled={sending || verifying}
+          disabled={sending || verifying || duplicateCheck === "checking"}
           className="w-full rounded-ui bg-brand px-6 py-3 text-lg font-semibold text-white hover:bg-brand-deep disabled:opacity-60"
         >
-          {verifying ? "Verifying photo..." : sending ? "Sending" : "Send complaint"}
+          {verifying
+            ? "Verifying photo..."
+            : duplicateCheck === "checking"
+              ? "Checking for duplicates..."
+              : sending
+                ? "Sending"
+                : "Send complaint"}
         </button>
       </div>
+
+      {duplicate && !duplicateDismissed && (
+        <DuplicateWarning info={duplicate} onClose={() => setDuplicateDismissed(true)} />
+      )}
     </form>
   );
 }

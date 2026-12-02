@@ -1,7 +1,13 @@
+import {
+  DuplicateReportError,
+  detectLocalDuplicates,
+  hashPhotoDataUrl,
+  localDuplicateInfo,
+} from "../duplicate-detection";
 import { actionFor, actorFor, advance, escalateOverdue } from "../queue";
 import { advanceComplaint, fileComplaint, loadComplaints } from "../remote";
 import { STATUS_LABEL } from "../sla";
-import { createComplaint, type NewComplaint } from "../ticket";
+import { createComplaint, isMine, type NewComplaint } from "../ticket";
 import type { Complaint, Role } from "../types";
 import { createStore } from "./create-store";
 import { pushToast } from "./toasts";
@@ -88,12 +94,36 @@ export async function syncComplaints(accountId: string | null) {
   if (remoteAccount === accountId) ready.set(true);
 }
 
-/** Files a complaint: in the database for an account, in this browser otherwise. */
-export async function submitReport(input: NewComplaint, accountId: string | null): Promise<Complaint> {
-  if (!accountId) return submitComplaint(input);
-  const complaint = await fileComplaint(input, accountId);
-  demo.set([...demo.get(), complaint]);
-  return complaint;
+/**
+ * Files a complaint: in the database for an account, in this browser otherwise.
+ *
+ * For an account, the database re-checks duplicates atomically with the insert. For a demo
+ * account there is no database, so the same rules run against the browser's complaints.
+ * Either way a duplicate throws `DuplicateReportError` and no new complaint is created.
+ */
+export async function submitReport(
+  input: NewComplaint,
+  accountId: string | null,
+  role: Role | null = null,
+): Promise<Complaint> {
+  if (accountId) {
+    const complaint = await fileComplaint(input, accountId);
+    demo.set([...demo.get(), complaint]);
+    return complaint;
+  }
+
+  const photoHash = input.photo ? await hashPhotoDataUrl(input.photo) : (input.photoHash ?? null);
+  const matches = detectLocalDuplicates(
+    { photoHash, point: { lat: input.lat, lng: input.lng } },
+    demo.get(),
+  );
+  const info = localDuplicateInfo(
+    matches,
+    (complaint) => (role !== null && role !== "resident") || isMine(complaint, accountId),
+  );
+  if (info) throw new DuplicateReportError(info);
+
+  return submitComplaint({ ...input, ...(photoHash ? { photoHash } : {}) });
 }
 
 export function submitComplaint(input: NewComplaint): Complaint {

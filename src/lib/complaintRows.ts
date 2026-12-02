@@ -25,6 +25,7 @@ export interface ComplaintRow {
   predicted_hazard?: string | null;
   prediction_confidence?: number | null;
   category_overridden?: boolean | null;
+  photo_hash?: string | null;
   history: { status: string; at: string }[];
 }
 
@@ -72,6 +73,7 @@ export function rowToComplaint(row: ComplaintRow, accountId: string | null): Com
     ...(row.category_overridden !== null && row.category_overridden !== undefined
       ? { categoryOverridden: row.category_overridden }
       : {}),
+    ...(row.photo_hash ? { photoHash: row.photo_hash } : {}),
     repeatAfterRepair: row.repeat_after_repair,
     mine: accountId !== null && row.reporter_id === accountId,
     reporterId: row.reporter_id,

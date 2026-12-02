@@ -1,13 +1,22 @@
 import { languageOf, rowToComplaint, type ComplaintRow } from "./complaintRows";
+import {
+  DuplicateReportError,
+  hashPhotoDataUrl,
+  type DuplicateInfo,
+  type DuplicateMatch,
+  type MatchReason,
+} from "./duplicate-detection";
 import { CATEGORY_LABEL } from "./format";
 import { nearestZone } from "./geo";
 import { ZONES } from "./places";
 import { supabase } from "./supabase";
 import type { NewComplaint } from "./ticket";
-import type { Complaint } from "./types";
+import type { Category, Complaint, LatLng, Status } from "./types";
 
 // Complaints for signed-in accounts live in the database. These functions are the only
-// place the app talks to the tickets tables.
+// place the app talks to the tickets tables. Duplicate checks and complaint filing run
+// through security-definer functions, so a resident can be warned about another resident's
+// active report without their private row ever being exposed.
 
 /** The complaints this account may see: a resident's own, or all of them for staff. */
 export async function loadComplaints(accountId: string): Promise<Complaint[]> {
@@ -30,9 +39,79 @@ async function uploadPhoto(dataUrl: string, userId: string): Promise<string> {
   return supabase.storage.from("ticket-photos").getPublicUrl(path).data.publicUrl;
 }
 
+const STATUS_FROM_DB: Record<string, Status> = {
+  open: "open",
+  assigned: "assigned",
+  in_progress: "in-progress",
+  escalated: "escalated",
+  resolved: "resolved",
+  verified: "verified",
+};
+
+const CATEGORIES: Category[] = ["pothole", "waterlogging", "open-manhole", "other"];
+
+/** A match as the database sends it, before it is narrowed to the app's types. */
+interface RawMatch {
+  ticket?: unknown;
+  category?: unknown;
+  status?: unknown;
+  reportedAt?: unknown;
+  distance?: unknown;
+  viewable?: unknown;
+}
+
+function parseMatch(raw: unknown, reason: MatchReason): DuplicateMatch | null {
+  if (!raw || typeof raw !== "object") return null;
+  const match = raw as RawMatch;
+  if (typeof match.ticket !== "string" || match.ticket.length === 0) return null;
+  const distance =
+    typeof match.distance === "number" ? match.distance : null;
+  const reportedAt =
+    typeof match.reportedAt === "string" && !Number.isNaN(Date.parse(match.reportedAt))
+      ? new Date(match.reportedAt).toISOString()
+      : new Date(0).toISOString();
+  return {
+    ticket: match.ticket,
+    category: CATEGORIES.find((c) => c === match.category) ?? "other",
+    status: STATUS_FROM_DB[String(match.status)] ?? "open",
+    reportedAt,
+    distance,
+    reason,
+    viewable: match.viewable === true,
+  };
+}
+
+function parseDuplicate(data: unknown): DuplicateInfo | null {
+  if (!data || typeof data !== "object") return null;
+  const body = data as { photoMatch?: unknown; locationMatch?: unknown };
+  const photo = parseMatch(body.photoMatch, "photo");
+  const location = parseMatch(body.locationMatch, "location");
+  const primary = photo ?? location;
+  return primary ? { photo, location, primary } : null;
+}
+
 /**
- * Files a complaint. The database sets the ward, deadline, status and ticket number,
- * so only what the resident wrote is sent.
+ * Asks the database whether an active complaint already matches this photo and/or spot.
+ * Returns null when there is no match. Used by the report form to warn the resident while
+ * they are still editing; the final authority is `fileComplaint`.
+ */
+export async function checkDuplicateRemote(input: {
+  photoHash: string | null;
+  point: LatLng | null;
+}): Promise<DuplicateInfo | null> {
+  const { data, error } = await supabase.rpc("find_duplicate", {
+    p_photo_hash: input.photoHash,
+    p_lng: input.point?.lng ?? null,
+    p_lat: input.point?.lat ?? null,
+  });
+  if (error) throw new Error(error.message);
+  return parseDuplicate(data);
+}
+
+/**
+ * Files a complaint. The database sets the ward, deadline, status and ticket number, and
+ * re-runs the duplicate check atomically with the insert. If an active ticket matches, no
+ * row is created and a `DuplicateReportError` carries the warning details.
  *
  * The AI photo check runs in the browser, so `predicted_hazard`,
  * `prediction_confidence` and `category_overridden` are advisory only. They are shown to
@@ -41,35 +120,38 @@ async function uploadPhoto(dataUrl: string, userId: string): Promise<string> {
  */
 export async function fileComplaint(input: NewComplaint, userId: string): Promise<Complaint> {
   const zone = nearestZone(input, ZONES);
+  // Hash the exact bytes that get uploaded, so the stored fingerprint matches the photo.
+  const photoHash = input.photo ? await hashPhotoDataUrl(input.photo) : null;
   const photoUrl = input.photo ? await uploadPhoto(input.photo, userId) : null;
 
-  const { data, error } = await supabase
-    .from("tickets")
-    .insert({
-      reporter_id: userId,
-      title: input.title ?? `${CATEGORY_LABEL[input.category]} near ${zone.name}`,
-      description: input.description,
-      language: languageOf(input.description),
-      hazard_type: input.category,
-      urgency_score: input.urgency,
-      photo_url: photoUrl,
-      location: `POINT(${input.lng} ${input.lat})`,
-      ...(input.predictedCategory ? { predicted_hazard: input.predictedCategory } : {}),
-      ...(input.predictionConfidence !== undefined
-        ? { prediction_confidence: input.predictionConfidence }
-        : {}),
-      ...(input.categoryOverridden !== undefined
-        ? { category_overridden: input.categoryOverridden }
-        : {}),
-    })
-    .select("id")
-    .single();
+  const { data, error } = await supabase.rpc("file_complaint", {
+    p_title: input.title ?? `${CATEGORY_LABEL[input.category]} near ${zone.name}`,
+    p_description: input.description,
+    p_language: languageOf(input.description),
+    p_hazard_type: input.category,
+    p_urgency: input.urgency,
+    p_photo_url: photoUrl,
+    p_photo_hash: photoHash,
+    p_lng: input.lng,
+    p_lat: input.lat,
+    p_predicted_hazard: input.predictedCategory ?? null,
+    p_prediction_confidence: input.predictionConfidence ?? null,
+    p_category_overridden: input.categoryOverridden ?? null,
+  });
   if (error) throw new Error(error.message);
+
+  const result = data as { duplicate?: boolean; id?: string } | null;
+  if (result?.duplicate) {
+    const info = parseDuplicate(result);
+    if (info) throw new DuplicateReportError(info);
+    throw new Error("This problem has already been reported.");
+  }
+  if (!result?.id) throw new Error("The complaint could not be filed. Please try again.");
 
   const { data: row, error: readError } = await supabase
     .from("complaints")
     .select("*")
-    .eq("id", data.id)
+    .eq("id", result.id)
     .single();
   if (readError) throw new Error(readError.message);
   return rowToComplaint(row as ComplaintRow, userId);
