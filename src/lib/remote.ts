@@ -8,6 +8,7 @@ import {
 } from "./duplicate-detection";
 import { CATEGORY_LABEL } from "./format";
 import { nearestZone } from "./geo";
+import { parseNotificationRow, type AppNotification } from "./notifications";
 import { ZONES } from "./places";
 import { supabase } from "./supabase";
 import type { NewComplaint } from "./ticket";
@@ -161,4 +162,64 @@ export async function fileComplaint(input: NewComplaint, userId: string): Promis
 export async function advanceComplaint(dbId: string): Promise<string | null> {
   const { error } = await supabase.rpc("advance_ticket", { p_ticket: dbId });
   return error ? error.message : null;
+}
+
+/** The signed-in person's recent notifications, newest first. */
+export async function listNotifications(userId: string): Promise<AppNotification[]> {
+  const { data, error } = await supabase
+    .from("notifications")
+    .select("id, kind, ticket_id, ticket_code, title, body, read_at, created_at")
+    .eq("user_id", userId)
+    .order("created_at", { ascending: false })
+    .limit(50);
+  if (error) throw new Error(error.message);
+  return ((data ?? []) as unknown[])
+    .map(parseNotificationRow)
+    .filter((item): item is AppNotification => item !== null);
+}
+
+export async function markNotificationRead(id: number): Promise<void> {
+  const { error } = await supabase
+    .from("notifications")
+    .update({ read_at: new Date().toISOString() })
+    .eq("id", id)
+    .is("read_at", null);
+  if (error) throw new Error(error.message);
+}
+
+export async function markAllNotificationsRead(): Promise<void> {
+  const { error } = await supabase.rpc("mark_all_notifications_read");
+  if (error) throw new Error(error.message);
+}
+
+/**
+ * Listens for new notifications addressed to this person. `onStatus` reports whether the live
+ * connection is up, so the caller can fall back to polling. Returns a stop function.
+ */
+export function subscribeToNotifications(
+  userId: string,
+  onNotification: (notification: AppNotification) => void,
+  onStatus: (live: boolean) => void = () => {},
+): () => void {
+  const channel = supabase
+    .channel(`notifications:${userId}`)
+    .on(
+      "postgres_changes",
+      {
+        event: "INSERT",
+        schema: "public",
+        table: "notifications",
+        filter: `user_id=eq.${userId}`,
+      },
+      (payload) => {
+        const notification = parseNotificationRow(payload.new);
+        if (notification) onNotification(notification);
+      },
+    )
+    .subscribe((status) => {
+      onStatus(status === "SUBSCRIBED");
+    });
+  return () => {
+    void supabase.removeChannel(channel);
+  };
 }
