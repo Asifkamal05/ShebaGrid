@@ -5,10 +5,11 @@ import { Wordmark } from "@/components/Wordmark";
 import { useSession } from "@/lib/store/hooks";
 import { AccountMenu } from "./AccountMenu";
 import { NavLinks } from "./NavLinks";
+import { NotificationBell } from "./NotificationBell";
 import { ThemeToggle } from "./ThemeToggle";
 
 export function SiteHeader() {
-  const { hydrated, role } = useSession();
+  const { hydrated, role, account } = useSession();
 
   return (
     <header className="sticky top-0 z-[1100] bg-road text-on-road">
@@ -22,7 +23,10 @@ export function SiteHeader() {
           {!hydrated ? (
             <span aria-hidden="true" className="ml-1 h-9 w-28 rounded-full bg-on-road/10" />
           ) : role ? (
-            <AccountMenu role={role} />
+            <>
+              {account && <NotificationBell accountId={account.id} />}
+              <AccountMenu role={role} />
+            </>
           ) : (
             <>
               <Link

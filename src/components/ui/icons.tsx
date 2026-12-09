@@ -46,6 +46,13 @@ export const ChevronIcon = (p: IconProps) => (
   </Icon>
 );
 
+export const BellIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M18 15.5H6c1.2-1.4 1.8-3.2 1.8-5.2V9a4.2 4.2 0 0 1 8.4 0v1.3c0 2 .6 3.8 1.8 5.2z" />
+    <path d="M10 18.5a2.2 2.2 0 0 0 4 0" />
+  </Icon>
+);
+
 export const CameraIcon = (p: IconProps) => (
   <Icon {...p}>
     <path d="M4 8h3l1.5-2.5h7L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z" />

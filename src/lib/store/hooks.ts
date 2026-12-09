@@ -5,6 +5,7 @@ import { buildHotspots } from "../hotspots";
 import { PLACES } from "../places";
 import { MINUTE_MS } from "../time";
 import { NO_COMPLAINTS, clock, demo, ready } from "./demo";
+import { notifications } from "./notifications";
 import { session } from "./session";
 import { theme } from "./theme";
 import { toasts } from "./toasts";
@@ -42,6 +43,10 @@ export function useNowIso() {
 
 export function useToasts() {
   return useSyncExternalStore(toasts.subscribe, toasts.get, toasts.get);
+}
+
+export function useNotifications() {
+  return useSyncExternalStore(notifications.subscribe, notifications.get, notifications.get);
 }
 
 export function useDark() {
