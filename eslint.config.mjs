@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
   "next-env.d.ts",
   "services/nlp/.venv/**",
   "**/.venv/**",
+  // Supabase Edge Functions run on Deno and are checked by the Supabase CLI.
+  "supabase/functions/**",
 ]),
 ]);
 
