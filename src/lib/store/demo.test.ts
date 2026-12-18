@@ -5,6 +5,7 @@ vi.mock("@/lib/remote", () => ({
   loadComplaints: vi.fn(async () => []),
   fileComplaint: vi.fn(),
   advanceComplaint: vi.fn(async () => null),
+  uploadCompletionPhoto: vi.fn(async () => "https://example.test/proof.jpg"),
   uploadPhoto: vi.fn(),
 }));
 
@@ -92,6 +93,32 @@ describe("the browser store", () => {
     moveTicket(id, { role: "engineer", name: "Engr. N. Akter" });
     expect(demo.get()[0].status).toBe("assigned");
     expect(demo.get()[0].assignee).toBe("Engr. N. Akter");
+    stop();
+  });
+
+  it("requires a completion photo before a job can be resolved", async () => {
+    const { demo, submitComplaint, moveTicket, startDemo } = await freshStore();
+    const stop = startDemo();
+    const { id } = submitComplaint(spot);
+    const engineer = { role: "engineer" as const, name: "Engr. N. Akter" };
+
+    await moveTicket(id, engineer);
+    await moveTicket(id, engineer);
+    expect(demo.get()[0].status).toBe("in-progress");
+
+    const missing = await moveTicket(id, engineer);
+    expect(missing).toMatch(/completion photo/i);
+    expect(demo.get()[0].status).toBe("in-progress");
+    expect(demo.get()[0].proofPhoto).toBeUndefined();
+
+    const stored = await moveTicket(id, engineer, "data:image/jpeg;base64,AA");
+    expect(stored).toBeNull();
+    expect(demo.get()[0].status).toBe("resolved");
+    expect(demo.get()[0].proofPhoto).toBe("data:image/jpeg;base64,AA");
+
+    await moveTicket(id, { role: "official", name: "Md. Kamal Hossain" });
+    expect(demo.get()[0].status).toBe("verified");
+    expect(demo.get()[0].proofPhoto).toBe("data:image/jpeg;base64,AA");
     stop();
   });
 

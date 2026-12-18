@@ -10,6 +10,7 @@ export interface ComplaintRow {
   urgency: number;
   status: string;
   photo_url: string | null;
+  proof_photo_url?: string | null;
   lat: number;
   lng: number;
   due_at: string;
@@ -66,6 +67,7 @@ export function rowToComplaint(row: ComplaintRow, accountId: string | null): Com
     dueAt: toIso(row.due_at),
     assignee: row.assignee,
     ...(row.photo_url ? { photo: row.photo_url } : {}),
+    ...(row.proof_photo_url ? { proofPhoto: row.proof_photo_url } : {}),
     ...(predicted ? { predictedCategory: predicted } : {}),
     ...(row.prediction_confidence !== null && row.prediction_confidence !== undefined
       ? { predictionConfidence: row.prediction_confidence }

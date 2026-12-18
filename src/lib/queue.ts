@@ -36,13 +36,17 @@ export function advance(
   complaint: Complaint,
   now: string,
   engineer = "You",
+  proofPhoto?: string,
 ): Complaint {
   const status = nextStatus(complaint.status);
   if (!status) return complaint;
+  // Marking the work resolved needs a photo of the finished job.
+  if (status === "resolved" && !proofPhoto) return complaint;
   return {
     ...complaint,
     status,
     updatedAt: now,
+    ...(status === "resolved" ? { proofPhoto } : {}),
     // An escalated ticket moves to whoever takes it over.
     assignee:
       complaint.status === "escalated" ? engineer : (complaint.assignee ?? engineer),

@@ -83,4 +83,13 @@ describe("advance", () => {
     const verified = complaint("verified");
     expect(advance(verified, NOW)).toBe(verified);
   });
+
+  it("keeps a photo when marking the work resolved, and refuses without one", () => {
+    const working = complaint("in-progress");
+    expect(advance(working, NOW, "Engr. Test")).toBe(working);
+    const done = advance(working, NOW, "Engr. Test", "data:image/jpeg;base64,AA");
+    expect(done.status).toBe("resolved");
+    expect(done.proofPhoto).toBe("data:image/jpeg;base64,AA");
+    expect(done.history.at(-1)).toEqual({ status: "resolved", at: NOW });
+  });
 });

@@ -5,8 +5,8 @@ import {
   localDuplicateInfo,
 } from "../duplicate-detection";
 import { actionFor, actorFor, advance, escalateOverdue } from "../queue";
-import { advanceComplaint, fileComplaint, loadComplaints } from "../remote";
-import { STATUS_LABEL } from "../sla";
+import { advanceComplaint, fileComplaint, loadComplaints, uploadCompletionPhoto } from "../remote";
+import { STATUS_LABEL, requiresCompletionPhoto } from "../sla";
 import { createComplaint, isMine, type NewComplaint } from "../ticket";
 import type { Complaint, Role } from "../types";
 import { createStore } from "./create-store";
@@ -134,28 +134,47 @@ export function submitComplaint(input: NewComplaint): Complaint {
   return complaint;
 }
 
-export async function moveTicket(id: string, actor: { role: Role; name: string }) {
+export async function moveTicket(
+  id: string,
+  actor: { role: Role; name: string },
+  proofPhoto?: string,
+): Promise<string | null> {
   const current = demo.get().find((c) => c.id === id);
-  if (!current || !actionFor(actor.role, current.status)) return;
+  if (!current || !actionFor(actor.role, current.status)) return null;
+
+  const needsPhoto = requiresCompletionPhoto(current.status);
+  if (needsPhoto && !proofPhoto) {
+    return "A completion photo is required before this ticket can be marked resolved.";
+  }
 
   if (remoteAccount) {
     // The database decides whether this person may take the step, and records who did.
-    if (!current.dbId) return;
-    const problem = await advanceComplaint(current.dbId);
+    if (!current.dbId) return "This complaint could not be updated.";
+    let proofUrl: string | null = null;
+    if (needsPhoto) {
+      try {
+        proofUrl = await uploadCompletionPhoto(proofPhoto as string);
+      } catch (err) {
+        return err instanceof Error ? err.message : "The completion photo could not be uploaded.";
+      }
+    }
+    const problem = await advanceComplaint(current.dbId, proofUrl);
     if (problem) {
       pushToast({ tone: "alert", text: problem });
-      return;
+      return problem;
     }
     await refreshRemote();
     const moved = demo.get().find((c) => c.id === id);
     if (moved) pushToast({ tone: "success", text: `${id} is now ${STATUS_LABEL[moved.status].toLowerCase()}.` });
-    return;
+    return null;
   }
 
-  const next = advance(current, new Date().toISOString(), actorFor(actor.role, actor.name, current));
+  const next = advance(current, new Date().toISOString(), actorFor(actor.role, actor.name, current), proofPhoto);
+  if (next === current) return null;
   demo.set(demo.get().map((c) => (c.id === id ? next : c)));
   persist();
   pushToast({ tone: "success", text: `${id} is now ${STATUS_LABEL[next.status].toLowerCase()}.` });
+  return null;
 }
 
 /** Anything late and being worked on goes to a senior engineer (browser complaints only). */

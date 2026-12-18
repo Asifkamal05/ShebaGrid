@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { StatusChip } from "@/components/StatusChip";
+import { TicketAction } from "@/components/TicketAction";
 import { Deadline } from "@/components/ui/Deadline";
 import { UrgencyMeter } from "@/components/UrgencyMeter";
 import { CATEGORY_LABEL } from "@/lib/format";
@@ -10,7 +11,6 @@ import { CORPORATIONS } from "@/lib/names";
 import { displayName } from "@/lib/people";
 import { actionFor, compareByPriority } from "@/lib/queue";
 import { isClosed, isOverdue } from "@/lib/sla";
-import { moveTicket } from "@/lib/store/demo";
 import { useComplaints, useComplaintsReady, useNowIso, useSession } from "@/lib/store/hooks";
 import type { Complaint, Corporation, Role } from "@/lib/types";
 
@@ -176,13 +176,13 @@ export function TicketQueue({ role, corporation, onCorporationChange }: Props) {
               </div>
               <div className="md:text-right">
                 {action && (
-                  <button
-                    type="button"
-                    onClick={() => moveTicket(c.id, { role, name })}
+                  <TicketAction
+                    complaint={c}
+                    role={role}
+                    name={name}
+                    action={action}
                     className="w-full whitespace-nowrap rounded-ui border-2 border-brand-ink px-3 py-1.5 font-semibold text-brand-ink hover:bg-brand hover:text-white md:w-auto"
-                  >
-                    {action}
-                  </button>
+                  />
                 )}
               </div>
             </li>

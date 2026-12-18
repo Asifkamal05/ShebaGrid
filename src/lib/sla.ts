@@ -81,6 +81,11 @@ export function nextStatus(status: Status): Status | null {
   }
 }
 
+/** True when the next step is to mark the work resolved, which needs a completion photo. */
+export function requiresCompletionPhoto(status: Status): boolean {
+  return nextStatus(status) === "resolved";
+}
+
 export const STATUS_LABEL: Record<Status, string> = {
   open: "Open",
   assigned: "Assigned",

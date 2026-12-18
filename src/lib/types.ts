@@ -57,6 +57,8 @@ export interface Complaint extends LatLng {
   assignee: string | null;
   /** The resident's photo, shrunk to fit in the browser. */
   photo?: string;
+  /** The ward engineer's photo of the finished work, sent when the job is marked resolved. */
+  proofPhoto?: string;
   /** The same spot was reported again after a repair was marked done. */
   repeatAfterRepair: boolean;
   /** True for complaints filed from this browser by a resident. */
