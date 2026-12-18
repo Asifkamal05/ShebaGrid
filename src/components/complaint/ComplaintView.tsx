@@ -5,6 +5,7 @@ import { useMemo } from "react";
 import { CityMapLazy } from "@/components/map/CityMapLazy";
 import { RiskRing } from "@/components/marks";
 import { StatusChip } from "@/components/StatusChip";
+import { TicketAction } from "@/components/TicketAction";
 import { Timeline } from "@/components/Timeline";
 import { Deadline } from "@/components/ui/Deadline";
 import { SparkIcon } from "@/components/ui/icons";
@@ -14,7 +15,6 @@ import { complaintsNear } from "@/lib/hotspots";
 import { displayName } from "@/lib/people";
 import { actionFor } from "@/lib/queue";
 import { isClosed, slaHours } from "@/lib/sla";
-import { moveTicket } from "@/lib/store/demo";
 import { useComplaints, useComplaintsReady, useHotspots, useSession } from "@/lib/store/hooks";
 import { isMine } from "@/lib/ticket";
 
@@ -111,13 +111,13 @@ export function ComplaintView({ id }: { id: string }) {
           className="mt-6 flex flex-wrap items-center justify-between gap-4 border-l-[6px] border-signal bg-panel p-4 shadow-lift sm:px-6"
         >
           <h2 id="next-step" className="text-xl font-bold">Next step</h2>
-          <button
-            type="button"
-            onClick={() => moveTicket(complaint.id, { role, name: actorName })}
+          <TicketAction
+            complaint={complaint}
+            role={role}
+            name={actorName}
+            action={action}
             className="rounded-ui bg-signal px-6 py-2.5 text-lg font-semibold text-road hover:brightness-110"
-          >
-            {action}
-          </button>
+          />
         </section>
       )}
 
@@ -142,6 +142,29 @@ export function ComplaintView({ id }: { id: string }) {
               </figure>
             )}
           </section>
+
+          {(complaint.status === "resolved" || complaint.status === "verified") && (
+            <section aria-labelledby="completion-photo">
+              <h2 id="completion-photo" className="text-2xl font-bold">Completion photo</h2>
+              {complaint.proofPhoto ? (
+                <>
+                  <p className="mt-1 text-muted">
+                    Submitted by the ward engineer when the work was marked resolved.
+                  </p>
+                  <figure className="mt-3 max-w-md">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={complaint.proofPhoto}
+                      alt={`Completion photo for ${complaint.id}`}
+                      className="w-full rounded-ui border border-line"
+                    />
+                  </figure>
+                </>
+              ) : (
+                <p className="mt-2 text-muted">No completion photo was submitted with this repair.</p>
+              )}
+            </section>
+          )}
 
           <section aria-labelledby="checks">
             <h2 id="checks" className="text-2xl font-bold">Checks</h2>

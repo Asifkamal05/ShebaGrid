@@ -36,8 +36,15 @@ async function uploadPhoto(dataUrl: string, userId: string): Promise<string> {
   const { error } = await supabase.storage
     .from("ticket-photos")
     .upload(path, blob, { contentType: "image/jpeg" });
-  if (error) throw new Error("The photo could not be uploaded. Try again, or file the report without it.");
+  if (error) throw new Error("The photo could not be uploaded. Check your connection and try again.");
   return supabase.storage.from("ticket-photos").getPublicUrl(path).data.publicUrl;
+}
+
+/** Uploads the ward engineer's completion photo and returns its public address. */
+export async function uploadCompletionPhoto(dataUrl: string): Promise<string> {
+  const { data, error } = await supabase.auth.getUser();
+  if (error || !data.user) throw new Error("Sign in again to submit the completion photo.");
+  return uploadPhoto(dataUrl, data.user.id);
 }
 
 const STATUS_FROM_DB: Record<string, Status> = {
@@ -159,8 +166,14 @@ export async function fileComplaint(input: NewComplaint, userId: string): Promis
 }
 
 /** Moves a complaint to its next step. The database checks that this person may. */
-export async function advanceComplaint(dbId: string): Promise<string | null> {
-  const { error } = await supabase.rpc("advance_ticket", { p_ticket: dbId });
+export async function advanceComplaint(
+  dbId: string,
+  proofPhotoUrl?: string | null,
+): Promise<string | null> {
+  const { error } = await supabase.rpc("advance_ticket", {
+    p_ticket: dbId,
+    ...(proofPhotoUrl ? { p_proof_photo_url: proofPhotoUrl } : {}),
+  });
   return error ? error.message : null;
 }
 
