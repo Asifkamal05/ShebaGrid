@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { CityMapLazy } from "@/components/map/CityMapLazy";
 import { RISK_LABEL, RiskRing } from "@/components/marks";
+import { ReportExport } from "@/components/ReportExport";
 import { StatusChip } from "@/components/StatusChip";
 import { CATEGORY_LABEL, formatDistance } from "@/lib/format";
 import { HIGH_RISK_FROM, MEDIUM_RISK_FROM, RISK_WEIGHTS } from "@/lib/hotspots";
@@ -80,6 +81,10 @@ export function HotspotExplorer() {
             {v.label}
           </button>
         ))}
+      </div>
+
+      <div className="mt-4">
+        <ReportExport corporation={view === "both" ? "all" : view} scope="hotspots" />
       </div>
 
       <div className="mt-5 grid gap-6 lg:grid-cols-[1.5fr_1fr]">

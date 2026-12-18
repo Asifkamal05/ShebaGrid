@@ -99,8 +99,8 @@ export function downloadWardReportPdf({
   doc.text("Top Category", 176, y);
 
   doc.setFont("helvetica", "normal");
-  y += 6;
-  doc.line(14, y - 3, 196, y - 3);
+  y += 8;
+  doc.line(14, y - 5, 200, y - 5);
 
   for (const row of rows) {
     if (y > 275) {
