@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { HotspotWatch } from "@/components/home/HotspotWatch";
+import { ReportExport } from "@/components/ReportExport";
 import { TicketQueue } from "@/components/TicketQueue";
 import { ROLE_LABEL, displayName } from "@/lib/people";
 import { summarize } from "@/lib/queue";
@@ -60,6 +61,10 @@ function Dashboard({ role }: { role: Role }) {
           </div>
         ))}
       </dl>
+
+      <div className="mt-6">
+        <ReportExport corporation={corporation} scope="wards" />
+      </div>
 
       <div className="mt-8 grid gap-8 lg:grid-cols-[1fr_19rem]">
         <TicketQueue role={role} corporation={corporation} onCorporationChange={setCorporation} />
