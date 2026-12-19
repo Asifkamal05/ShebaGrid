@@ -88,7 +88,7 @@ We use **Vitest**. Test files sit next to the code they test and end in `.test.t
 |---|---|
 | Lint | Pass |
 | Typecheck | Pass |
-| Unit tests | **19 files, 197 tests, all passing** |
+| Unit tests | **19 files, 199 tests, all passing** |
 | Build | Pass (the first run may stop with a Next.js security notice; running it again works) |
 
 | Test file | What it checks |
@@ -98,7 +98,7 @@ We use **Vitest**. Test files sit next to the code they test and end in `.test.t
 | `classifier-rules.test.ts` | AI photo check: only a guess with at least 60% confidence picks the problem type |
 | `duplicate-detection.test.ts` | Same photo, or an open report within 20 m, counts as a duplicate |
 | `hotspots.test.ts` | Hotspot grouping (3 or more reports within 50 m) and the Location Risk Index |
-| `queue.test.ts` | Dashboard order and which button each role sees |
+| `queue.test.ts` | Dashboard order, which button each role sees, and that a ticket escalates only once |
 | `ticket.test.ts` | Ticket numbers in the form SG-0001 |
 | `wardReport.test.ts` | Building the monthly ward report rows |
 | `exportreport.test.ts` *(new)* | CSV and PDF download: columns, quoting of commas and quotes, Bangla text, empty report, file name |
@@ -174,7 +174,7 @@ Cases marked * were run in round 1 (17 Dec); all others were run in round 2 (19 
 | TC-37 | Official of the other corporation | Sign in as M. Hasan (DSCC), look at the resolved DNCC ticket | No Verify button | Verify shown and verifying worked | **Fail** (BUG-05) | WORK-3 |
 | TC-38 | Verify | As Md. Kamal Hossain press Verify | Completion photo shown; must confirm the check | Photo shown; Verify disabled until the check box is ticked; ticket Verified | Pass | WORK-2, BR-5 |
 | TC-39 | Missed deadline | Assign a ticket, make it late (console command in section 3), reload | Ticket becomes Escalated, message shown | "SG-0002 … missed its deadline and went to a senior engineer", status Escalated, shown in "Past deadline" | Pass | SLA-2, DASH-3 |
-| TC-40 | Senior engineer takes over | As Engr. S. Rahman press Take over on the escalated ticket | Ticket In progress with the senior engineer | Becomes In progress, then is escalated again within seconds (still past the deadline) | **Fail** (BUG-03) | SLA-3, BR-4 |
+| TC-40 | Senior engineer takes over | As Engr. S. Rahman press Take over on the escalated ticket | Ticket In progress with the senior engineer | Round 2: became In progress, then escalated again within seconds (BUG-03). After the fix: stayed In progress with Engr. S. Rahman for over a minute, "Mark resolved" shown | Pass | SLA-3, BR-4 |
 | TC-41 | Dashboard search | Type `SG-0003` in Search | Only that ticket shown | "1 of 1 shown" | Pass | DASH-2 |
 
 ### 5.6 Hotspots and ward reports
@@ -207,8 +207,8 @@ Cases marked * were run in round 1 (17 Dec); all others were run in round 2 (19 
 | | Count |
 |---|---|
 | Test cases | 51 |
-| Pass | 45 |
-| Fail | 6 |
+| Pass | 46 |
+| Fail | 5 |
 
 ## 6. Bugs found
 
@@ -216,7 +216,7 @@ Cases marked * were run in round 1 (17 Dec); all others were run in round 2 (19 
 |---|---|---|---|---|---|
 | BUG-01 | A complaint can be sent without a photo. | TC-21 | Medium | REP-1 | Open |
 | BUG-02 | The description must be at least 10 characters, but the SRS says it is optional. Code or SRS should be changed to match. | TC-22 | Low | REP-1 | Open |
-| BUG-03 | When a senior engineer takes over an escalated ticket, it is escalated again straight away, because the old deadline is still in the past. Both the app (`escalateOverdue` in `src/lib/queue.ts`) and the database job (`escalate_overdue()`) do this. The take-over should give a new deadline, or escalated tickets taken over by a senior should not be escalated again. | TC-39, TC-40 | High | SLA-3, BR-4 | Open |
+| BUG-03 | When a senior engineer takes over an escalated ticket, it is escalated again straight away, because the old deadline is still in the past. Both the app (`escalateOverdue` in `src/lib/queue.ts`) and the database job (`escalate_overdue()`) do this. The take-over should give a new deadline, or escalated tickets taken over by a senior should not be escalated again. | TC-39, TC-40 | High | SLA-3, BR-4 | Fixed |
 | BUG-04 | For a ward with no engineer, Assign engineer offers engineers from another ward. With demo accounts the assignment goes through. With real accounts the database refuses it ("That engineer works in another ward"), so the official gets an error. | TC-31 | Low | WORK-3 | Open |
 | BUG-05 | An official from DSCC sees a Verify button on a DNCC ticket, and in demo mode the verify works. The database refuses it for real accounts. | TC-37 | Low | WORK-3 | Open |
 | BUG-06 | A photo with no road problem is shown as "Other hazard (100% sure)". The model's "normal" label is mapped to "Other hazard". | TC-17 | Low | PHOTO-4 | Open |
@@ -225,13 +225,14 @@ Cases marked * were run in round 1 (17 Dec); all others were run in round 2 (19 
 | BUG-09 | The README has no setup or "how to run" steps (section 2 of this file has them). | Open `README.md` | Low | SRS 2.6 | Open |
 | BUG-10 | In dev mode, Next.js shows "Hydration failed" on `/report` and `/hotspots` (from `RoleGate`). The pages still work. | Open the page in dev mode, see the red badge | Low | – | Open |
 
-**Fixed after round 1** (17 Dec), confirmed in round 2:
+**Fixed after testing:**
 
 | Old problem | Fixed in | Confirmed by |
 |---|---|---|
 | An engineer could mark a ticket resolved without a completion photo (WORK-4) | PR #18 | TC-34, TC-35 |
 | The completion form uploaded to a storage bucket that did not exist | PR #18 (`CompleteWorkModal`) | TC-35 |
 | No buttons for the ward report export | PR #18 | TC-45, TC-46 |
+| BUG-03: a ticket taken over by a senior engineer was escalated again straight away. Now a ticket escalates only once (`needsEscalation` in `src/lib/queue.ts` and `escalate_overdue()` in `20261220000000_escalate_once.sql`) | This branch | TC-40, unit test in `queue.test.ts` |
 
 ## 7. Known limitations
 

@@ -101,11 +101,16 @@ export function actorFor(role: Role, name: string, complaint: Complaint): string
   return role === "official" ? wardEngineer(complaint.corporation, complaint.ward) : name;
 }
 
-/** Assigned or in-progress tickets that have passed their deadline. */
+/**
+ * Assigned or in-progress tickets that have passed their deadline. A ticket escalates only
+ * once: after a senior engineer takes it over there is no one higher to send it to, so it
+ * must not bounce back to "escalated" because the old deadline is still in the past.
+ */
 export function needsEscalation(complaint: Complaint, now: string): boolean {
   return (
     (complaint.status === "assigned" || complaint.status === "in-progress") &&
-    isOverdue(complaint, now)
+    isOverdue(complaint, now) &&
+    !complaint.history.some((event) => event.status === "escalated")
   );
 }
 
