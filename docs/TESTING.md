@@ -108,7 +108,7 @@ We use **Vitest**. Test files sit next to the code they test and end in `.test.t
 
 ## 5. Manual test cases
 
-Result: **Pass**, **Fail** (see the bug ID), or **Pending** (needs a real account; to be run before the final demo).
+Result: **Pass** or **Fail** (see the bug ID). Cases marked "(Real account)" and section 5.7 were run with real accounts.
 Cases marked * were run in round 1 (17 Dec); all others were run in round 2 (19 Dec).
 
 ### 5.1 Visitor and page access
@@ -128,10 +128,10 @@ Cases marked * were run in round 1 (17 Dec); all others were run in round 2 (19 
 | TC-06 | Wrong password | Enter `qa.test.nobody@example.com` and any password, press Sign in | Plain error, not signed in | "Wrong email or password." | Pass | AUTH-11 |
 | TC-07 | Sign up with empty form | Open Sign up, press Create account | Each empty field is flagged | Name, email and password marked "Please fill out this field" | Pass | AUTH-1 |
 | TC-08 | Sign up with a short password | Fill name and email, password `abc`, press Create account | Refused, at least 6 characters | Refused: "lengthen this text to 6 characters or more" | Pass | AUTH-1 |
-| TC-09 | Sign up with a new email (Real account) | Sign up with a new email, open the confirmation email, sign in | Account created as a resident, can sign in | | Pending | AUTH-1, AUTH-2 |
-| TC-10 | Unconfirmed email (Real account) | Sign up, do not confirm, try to sign in | Message asking to confirm the email | | Pending | AUTH-5 |
-| TC-11 | Google sign-in (Real account) | Press Continue with Google with a new Google account | After sign-in, "Choose your area" appears with only DNCC and DSCC areas | | Pending | AUTH-7 |
-| TC-12 | Forgot / reset password (Real account) | Open Forgot password, enter the email, open the link **in the same browser**, set a new password, sign in | Can sign in with the new password | Page opens correctly; email step not run yet | Pending | AUTH-3 |
+| TC-09 | Sign up with a new email (Real account) | Sign up with a new email, open the confirmation email, sign in | Account created as a resident, can sign in | Account created as a resident; confirmation email arrived; signed in after confirming | Pass | AUTH-1, AUTH-2 |
+| TC-10 | Unconfirmed email (Real account) | Sign up, do not confirm, try to sign in | Message asking to confirm the email | Sign-in refused with a message to confirm the email first | Pass | AUTH-5 |
+| TC-11 | Google sign-in (Real account) | Press Continue with Google with a new Google account | After sign-in, "Choose your area" appears with only DNCC and DSCC areas | "Where do you live?" page opened after the first Google sign-in; the list has only DNCC and DSCC areas | Pass | AUTH-7 |
+| TC-12 | Forgot / reset password (Real account) | Open Forgot password, enter the email, open the link **in the same browser**, set a new password, sign in | Can sign in with the new password | Reset email arrived; new password set from the link; signed in with the new password | Pass | AUTH-3 |
 | TC-13 | Sign out | Press Sign out | Session cleared, staff pages need sign-in again | Signed out; `/dashboard` goes to Sign in | Pass | – |
 
 ### 5.3 Reporting a problem (resident: Farhana Islam)
@@ -151,7 +151,7 @@ Cases marked * were run in round 1 (17 Dec); all others were run in round 2 (19 
 | TC-24 | Duplicate: same spot | New report, choose the same area as an open ticket | Warning for an open report within 20 m | "…within 20 metres … 0 m from your spot" | Pass | DUP-2 |
 | TC-25 | Closing the warning | Press Esc on the duplicate warning | Warning closes | Closed | Pass | DUP-8 |
 | TC-26 | Nearby but not duplicate | Place the pin about 25 m away, send | Accepted, with a "nearby reports" note | "1 open report within 50 m already", accepted | Pass | DUP-2 |
-| TC-27 | Real account report (Real account) | Sign in with a real resident account, send a report with a photo | Saved in the database, photo in storage, ticket page opens | | Pending | REP-6, REP-9 |
+| TC-27 | Real account report (Real account) | Sign in with a real resident account, send a report with a photo | Saved in the database, photo in storage, ticket page opens | Ticket saved in the database with its photo; ticket page opened | Pass | REP-6, REP-9 |
 
 ### 5.4 Tracking (resident)
 
@@ -191,9 +191,9 @@ Cases marked * were run in round 1 (17 Dec); all others were run in round 2 (19 
 
 | ID | Test | Steps | Expected result | Actual result | Result | SRS |
 |---|---|---|---|---|---|---|
-| TC-47 | Bell updates live | With two real accounts (resident and engineer), the engineer moves the resident's ticket | Resident's bell count goes up without reload, toast shown | | Pending | NOTE-7 to NOTE-9 |
-| TC-48 | Mark as read | Click a notification, then "Mark all as read" | Opens the ticket; count goes to 0 | | Pending | NOTE-10 |
-| TC-49 | Email notification | Move a real ticket to a new status | One email arrives within about a minute with a link to the ticket | | Pending | NOTE-1 to NOTE-3 |
+| TC-47 | Bell updates live | With two real accounts (resident and engineer), the engineer moves the resident's ticket | Resident's bell count goes up without reload, toast shown | Bell count went up without a reload and a toast appeared | Pass | NOTE-7 to NOTE-9 |
+| TC-48 | Mark as read | Click a notification, then "Mark all as read" | Opens the ticket; count goes to 0 | Notification opened its ticket; "Mark all as read" set the count to 0 | Pass | NOTE-10 |
+| TC-49 | Email notification | Move a real ticket to a new status | One email arrives within about a minute with a link to the ticket | One email arrived for the status change with a link to the ticket | Pass | NOTE-1 to NOTE-3 |
 
 ### 5.8 Screen size and theme
 
@@ -207,9 +207,8 @@ Cases marked * were run in round 1 (17 Dec); all others were run in round 2 (19 
 | | Count |
 |---|---|
 | Test cases | 51 |
-| Pass | 37 |
+| Pass | 45 |
 | Fail | 6 |
-| Pending (need a real account) | 8 |
 
 ## 6. Bugs found
 
