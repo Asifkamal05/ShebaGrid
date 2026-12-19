@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { AssignEngineerModal } from "@/components/AssignEngineerModal";
 import { CompleteWorkModal } from "@/components/CompleteWorkModal";
 import { VerifyWorkModal } from "@/components/VerifyWorkModal";
 import { requiresCompletionPhoto } from "@/lib/sla";
@@ -21,7 +22,7 @@ interface Props {
  * verification opens the completion photo for the executive engineer to check.
  */
 export function TicketAction({ complaint, role, name, action, className }: Props) {
-  const [open, setOpen] = useState<"complete" | "verify" | null>(null);
+  const [open, setOpen] = useState<"assign" | "complete" | "verify" | null>(null);
   const actor = { role, name };
 
   async function moveDirectly() {
@@ -30,7 +31,9 @@ export function TicketAction({ complaint, role, name, action, className }: Props
   }
 
   function onClick() {
-    if (complaint.status === "resolved" && role === "official") {
+    if (complaint.status === "open" && role === "official") {
+      setOpen("assign");
+    } else if (complaint.status === "resolved" && role === "official") {
       setOpen("verify");
     } else if (
       requiresCompletionPhoto(complaint.status) &&
@@ -47,6 +50,7 @@ export function TicketAction({ complaint, role, name, action, className }: Props
       <button type="button" onClick={onClick} className={className}>
         {action}
       </button>
+      {open === "assign" && <AssignEngineerModal complaint={complaint} onClose={() => setOpen(null)} />}
       {open === "complete" && (
         <CompleteWorkModal complaint={complaint} actor={actor} onClose={() => setOpen(null)} />
       )}

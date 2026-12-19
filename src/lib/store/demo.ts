@@ -4,8 +4,14 @@ import {
   hashPhotoDataUrl,
   localDuplicateInfo,
 } from "../duplicate-detection";
-import { actionFor, actorFor, advance, escalateOverdue } from "../queue";
-import { advanceComplaint, fileComplaint, loadComplaints, uploadCompletionPhoto } from "../remote";
+import { actionFor, actorFor, advance, escalateOverdue, isSomeoneElsesWork } from "../queue";
+import {
+  advanceComplaint,
+  assignComplaint,
+  fileComplaint,
+  loadComplaints,
+  uploadCompletionPhoto,
+} from "../remote";
 import { STATUS_LABEL, requiresCompletionPhoto } from "../sla";
 import { createComplaint, isMine, type NewComplaint } from "../ticket";
 import type { Complaint, Role } from "../types";
@@ -141,6 +147,12 @@ export async function moveTicket(
 ): Promise<string | null> {
   const current = demo.get().find((c) => c.id === id);
   if (!current || !actionFor(actor.role, current.status)) return null;
+  if (current.status === "open" && actor.role === "official") {
+    return "Choose which engineer gets this complaint.";
+  }
+  if (isSomeoneElsesWork(current, { id: remoteAccount, name: actor.name })) {
+    return `This complaint is assigned to ${current.assignee}.`;
+  }
 
   const needsPhoto = requiresCompletionPhoto(current.status);
   if (needsPhoto && !proofPhoto) {
@@ -174,6 +186,42 @@ export async function moveTicket(
   demo.set(demo.get().map((c) => (c.id === id ? next : c)));
   persist();
   pushToast({ tone: "success", text: `${id} is now ${STATUS_LABEL[next.status].toLowerCase()}.` });
+  return null;
+}
+
+/**
+ * Gives an open (or not yet started) complaint to one engineer. Database complaints go
+ * through assign_ticket, which checks the role, ward and corporation and tells the engineer.
+ * Returns a message to show, or null when it worked.
+ */
+export async function assignTicket(
+  id: string,
+  engineer: { id: string | null; name: string },
+): Promise<string | null> {
+  const current = demo.get().find((c) => c.id === id);
+  if (!current) return "That complaint was not found.";
+  if (current.status !== "open" && current.status !== "assigned") {
+    return "Work on this complaint has already started, so it cannot be reassigned.";
+  }
+
+  if (remoteAccount) {
+    if (!current.dbId || !engineer.id) return "This complaint could not be updated.";
+    const problem = await assignComplaint(current.dbId, engineer.id);
+    if (problem) return problem;
+    await refreshRemote();
+  } else {
+    const now = new Date().toISOString();
+    const next: Complaint = {
+      ...current,
+      status: "assigned",
+      assignee: engineer.name,
+      updatedAt: now,
+      history: [...current.history, { status: "assigned", at: now }],
+    };
+    demo.set(demo.get().map((c) => (c.id === id ? next : c)));
+    persist();
+  }
+  pushToast({ tone: "success", text: `${id} is now assigned to ${engineer.name}.` });
   return null;
 }
 

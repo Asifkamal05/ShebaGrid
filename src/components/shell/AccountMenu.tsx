@@ -5,13 +5,14 @@ import { useCallback, useRef, useState } from "react";
 import { ChevronIcon } from "@/components/ui/icons";
 import { useDismiss } from "@/components/ui/useDismiss";
 import { signOutEverywhere } from "@/lib/auth";
-import { PERSONAS, ROLE_LABEL } from "@/lib/people";
+import { ROLE_LABEL, personaFor } from "@/lib/people";
 import { useSession } from "@/lib/store/hooks";
 import type { Role } from "@/lib/types";
 
 export function AccountMenu({ role }: { role: Role }) {
-  const persona = PERSONAS[role];
-  const accountName = useSession().account?.name;
+  const session = useSession();
+  const persona = personaFor(role, session.persona);
+  const accountName = session.account?.name;
   // A real account shows its own name; a demo account shows the demo person.
   const name = accountName ?? persona.name;
   const initials = accountName ? initialsOf(accountName) : persona.initials;

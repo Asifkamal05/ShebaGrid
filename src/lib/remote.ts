@@ -177,6 +177,30 @@ export async function advanceComplaint(
   return error ? error.message : null;
 }
 
+/** A ward engineer who can be given a complaint. */
+export interface AssignableEngineer {
+  id: string;
+  name: string;
+  ward: string | null;
+  /** Works in the complaint's own ward (rather than having no ward set). */
+  inWard: boolean;
+}
+
+/** The engineers an official or senior engineer may give this complaint to, its own ward first. */
+export async function listAssignableEngineers(dbId: string): Promise<AssignableEngineer[]> {
+  const { data, error } = await supabase.rpc("assignable_engineers", { p_ticket: dbId });
+  if (error) throw new Error(error.message);
+  return ((data ?? []) as { id: string; full_name: string; ward: string | null; in_ward: boolean }[]).map(
+    (row) => ({ id: row.id, name: row.full_name, ward: row.ward, inWard: row.in_ward }),
+  );
+}
+
+/** Gives a complaint to one engineer. Returns a message to show, or null when it worked. */
+export async function assignComplaint(dbId: string, engineerId: string): Promise<string | null> {
+  const { error } = await supabase.rpc("assign_ticket", { p_ticket: dbId, p_engineer: engineerId });
+  return error ? error.message : null;
+}
+
 /** The signed-in person's recent notifications, newest first. */
 export async function listNotifications(userId: string): Promise<AppNotification[]> {
   const { data, error } = await supabase

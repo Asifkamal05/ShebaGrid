@@ -13,7 +13,7 @@ import { UrgencyMeter } from "@/components/UrgencyMeter";
 import { CATEGORY_LABEL, formatDateTime } from "@/lib/format";
 import { complaintsNear } from "@/lib/hotspots";
 import { displayName } from "@/lib/people";
-import { actionFor } from "@/lib/queue";
+import { actionForTicket } from "@/lib/queue";
 import { isClosed, slaHours } from "@/lib/sla";
 import { useComplaints, useComplaintsReady, useHotspots, useSession } from "@/lib/store/hooks";
 import { isMine } from "@/lib/ticket";
@@ -36,7 +36,7 @@ function Missing({ id, back }: { id: string; back: { href: string; label: string
 }
 
 export function ComplaintView({ id }: { id: string }) {
-  const { role, account } = useSession();
+  const { role, account, persona } = useSession();
   const complaints = useComplaints();
   const hotspots = useHotspots();
   const ready = useComplaintsReady();
@@ -82,8 +82,10 @@ export function ComplaintView({ id }: { id: string }) {
   const resolvedAt = complaint.history.find((e) => e.status === "resolved")?.at;
   const finishedLate = resolvedAt ? Date.parse(resolvedAt) > Date.parse(complaint.dueAt) : false;
   const hotspot = hotspots.find((h) => h.complaintIds.includes(complaint.id));
-  const action = actionFor(role, complaint.status);
-  const actorName = role ? displayName(role, account) : null;
+  const actorName = role ? displayName(role, account, persona) : null;
+  const action = actorName
+    ? actionForTicket(role, complaint, { id: account?.id ?? null, name: actorName })
+    : null;
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">

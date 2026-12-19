@@ -11,15 +11,16 @@ import { useComplaints, useNowIso, useSession } from "@/lib/store/hooks";
 import type { Corporation, Role } from "@/lib/types";
 
 export function DashboardView() {
-  const { role } = useSession();
+  const { role, persona } = useSession();
   // Starting again for each account, so switching accounts clears the filters.
-  return role ? <Dashboard key={role} role={role} /> : null;
+  return role ? <Dashboard key={persona ?? role} role={role} /> : null;
 }
 
 function Dashboard({ role }: { role: Role }) {
   const all = useComplaints();
   const now = useNowIso();
-  const name = displayName(role, useSession().account);
+  const { account, persona } = useSession();
+  const name = displayName(role, account, persona);
   const [corporation, setCorporation] = useState<Corporation | "all">("all");
 
   const complaints = corporation === "all" ? all : all.filter((c) => c.corporation === corporation);
