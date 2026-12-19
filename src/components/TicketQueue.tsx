@@ -8,7 +8,7 @@ import { Deadline } from "@/components/ui/Deadline";
 import { UrgencyMeter } from "@/components/UrgencyMeter";
 import { CATEGORY_LABEL } from "@/lib/format";
 import { CORPORATIONS } from "@/lib/names";
-import { displayName } from "@/lib/people";
+import { displayName, staffArea } from "@/lib/people";
 import { actionForTicket, compareByPriority } from "@/lib/queue";
 import { isClosed, isOverdue } from "@/lib/sla";
 import { useComplaints, useComplaintsReady, useNowIso, useSession } from "@/lib/store/hooks";
@@ -29,7 +29,7 @@ interface Props {
 export function TicketQueue({ role, corporation, onCorporationChange }: Props) {
   const { account, persona } = useSession();
   const name = displayName(role, account, persona);
-  const viewer = { id: account?.id ?? null, name };
+  const viewer = { id: account?.id ?? null, name, ...staffArea(role, account, persona) };
   const complaints = useComplaints();
   const ready = useComplaintsReady();
   const now = useNowIso();

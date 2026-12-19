@@ -19,11 +19,11 @@ Contents:
 
 | | |
 |---|---|
-| Code tested | `main` branch, commit `c863087` (19 Dec 2026) |
+| Code tested | `main` branch, commit `c863087` (19 Dec 2026), then the bug-fix branches (PR #22 and this fix) |
 | Computer | Windows laptop, Node.js 22 |
 | App | Next.js dev server on `http://localhost:3000` |
 | Browser | Google Chrome (desktop). Phone size checked at 360 px wide. Dark and light theme. |
-| Testing dates | Round 1: 17 Dec 2026 (commit `30dd436`). Round 2: 19 Dec 2026 (commit `c863087`) |
+| Testing dates | Round 1: 17 Dec 2026 (commit `30dd436`). Round 2: 19 Dec 2026 (commit `c863087`). Re-tests after the bug fixes: 19 Dec 2026 |
 
 ## 2. How to run the app and the tests
 
@@ -88,17 +88,17 @@ We use **Vitest**. Test files sit next to the code they test and end in `.test.t
 |---|---|
 | Lint | Pass |
 | Typecheck | Pass |
-| Unit tests | **19 files, 199 tests, all passing** |
+| Unit tests | **19 files, 205 tests, all passing** |
 | Build | Pass (the first run may stop with a Next.js security notice; running it again works) |
 
 | Test file | What it checks |
 |---|---|
 | `sla.test.ts` | Deadline from urgency (24 h for urgency 5 up to 7 days for urgency 1), time left / overdue text |
 | `rules.test.ts` | Urgency score, which role may open which page, dashboard numbers |
-| `classifier-rules.test.ts` | AI photo check: only a guess with at least 60% confidence picks the problem type |
+| `classifier-rules.test.ts` | AI photo check: only a guess with at least 60% confidence picks the problem type; a "no road problem" result is never called a hazard |
 | `duplicate-detection.test.ts` | Same photo, or an open report within 20 m, counts as a duplicate |
 | `hotspots.test.ts` | Hotspot grouping (3 or more reports within 50 m) and the Location Risk Index |
-| `queue.test.ts` | Dashboard order, which button each role sees, and that a ticket escalates only once |
+| `queue.test.ts` | Dashboard order, which button each role sees, staff acting only in their own ward or corporation, and a ticket escalating only once |
 | `ticket.test.ts` | Ticket numbers in the form SG-0001 |
 | `wardReport.test.ts` | Building the monthly ward report rows |
 | `exportreport.test.ts` *(new)* | CSV and PDF download: columns, quoting of commas and quotes, Bangla text, empty report, file name |
@@ -141,12 +141,12 @@ Cases marked * were run in round 1 (17 Dec); all others were run in round 2 (19 
 | TC-14 | Empty form | Open Report a problem, press Send complaint | Clear error messages | Errors for problem type, description and location | Pass | REP-1 |
 | TC-15 | AI photo check | Add a pothole photo | AI suggests Pothole and pre-selects it | "AI result: Pothole (100% sure)", Pothole selected, in 2.8 s (first load) | Pass | PHOTO-1, PHOTO-5, PERF-3 |
 | TC-16 | Hand-picked type is kept | Choose Waterlogging by hand, then add the pothole photo again | Waterlogging stays selected | Waterlogging stayed selected | Pass | PHOTO-6 |
-| TC-17 | Photo with no road problem | Add a plain sky photo | AI should not claim a hazard | "AI result: Other hazard (100% sure)" | **Fail** (BUG-06) | PHOTO-4, PHOTO-5 |
+| TC-17 | Photo with no road problem | Add a plain sky photo | AI should not claim a hazard | Round 2: "AI result: Other hazard (100% sure)" (BUG-06). After the fix: "The AI did not find a road problem in this photo", no type pre-selected | Pass | PHOTO-4, PHOTO-5 |
 | TC-18 | Large photo is shrunk | Add a 5 MB photo | Shrunk to at most 960 px | Preview is 960 × 720 | Pass | PERF-2 |
 | TC-19 | Bangla description | Type `রাস্তার বাম পাশে বড় গর্ত, main road`, choose Mirpur-10, send | Accepted, Bangla shown on the ticket | Bangla shown correctly | Pass | REP-2 |
 | TC-20 | Ward, urgency and deadline | Look at the confirmation after sending | Ward from location; deadline from urgency | Ward 2 DNCC, urgency 4/5, fix within 48 hours | Pass | REP-4, REP-5, SLA-1 |
-| TC-21 | Report without a photo | Fill everything except the photo, send | Refused, photo is required | Complaint accepted | **Fail** (BUG-01) | REP-1 |
-| TC-22 | Short description* | Write 5 characters only | Accepted (SRS says description is optional) | "Describe the problem in at least 10 characters" | **Fail** (BUG-02) | REP-1 |
+| TC-21 | Report without a photo | Fill everything except the photo, send | Refused, photo is required | Round 2: complaint accepted (BUG-01). After the fix: not sent, "Add a photo of the problem." | Pass | REP-1 |
+| TC-22 | Short description | Add a photo, write `Hole` (4 characters), send | Accepted (SRS says description is optional) | Round 2: "Describe the problem in at least 10 characters" (BUG-02). After the fix: accepted; the label says "(optional)" | Pass | REP-1 |
 | TC-23 | Duplicate: same photo | Send a report, then start a new one with the same photo | Duplicate warning, no new ticket | "Duplicate report detected", shows existing SG number, type, date, status only | Pass | DUP-1, DUP-6 |
 | TC-24 | Duplicate: same spot | New report, choose the same area as an open ticket | Warning for an open report within 20 m | "…within 20 metres … 0 m from your spot" | Pass | DUP-2 |
 | TC-25 | Closing the warning | Press Esc on the duplicate warning | Warning closes | Closed | Pass | DUP-8 |
@@ -165,13 +165,13 @@ Cases marked * were run in round 1 (17 Dec); all others were run in round 2 (19 
 | ID | Test | Steps | Expected result | Actual result | Result | SRS |
 |---|---|---|---|---|---|---|
 | TC-30 | Assign engineer | As Md. Kamal Hossain, press Assign engineer on a Ward 2 ticket | Only Ward 2 engineers offered | N. Akter and R. Chowdhury only | Pass | WORK-2 |
-| TC-31 | Assign in a ward with no engineer | Press Assign engineer on a Ward 18 (Banani) ticket | No engineer from another ward offered | Ward 2 engineers offered, and the assignment went through | **Fail** (BUG-04) | WORK-3 |
+| TC-31 | Assign in a ward with no engineer | Press Assign engineer on a Ward 18 (Banani) ticket | No engineer from another ward offered | Round 2: Ward 2 engineers offered and the assignment went through (BUG-04). After the fix: "No ward engineer is set up for Ward 18, DNCC yet." For a Ward 2 ticket only the two Ward 2 engineers are listed | Pass | WORK-3 |
 | TC-32 | Only the chosen engineer works on it | Assign to R. Chowdhury, sign in as N. Akter | N. Akter has nothing to do | "Nothing needs your action" | Pass | WORK-3 |
 | TC-33 | Start work | As R. Chowdhury press Start work | Status In progress | In progress | Pass | WORK-1 |
 | TC-34 | Resolve without completion photo | Press Mark resolved, add no photo | Not allowed | Mark resolved stays disabled | Pass | WORK-4 |
 | TC-35 | Resolve with completion photo | Add a photo, press Mark resolved | Status Resolved | Resolved, moved to "Fixed, to verify" | Pass | WORK-4, SAFE-5 |
-| TC-36 | Engineer of the other corporation | Sign in as T. Islam (DSCC) | No buttons on DNCC tickets | No buttons | Pass | WORK-3 |
-| TC-37 | Official of the other corporation | Sign in as M. Hasan (DSCC), look at the resolved DNCC ticket | No Verify button | Verify shown and verifying worked | **Fail** (BUG-05) | WORK-3 |
+| TC-36 | Engineer of the other corporation | Sign in as T. Islam (DSCC, Ward 15), open "All open" with an open DNCC ticket | No buttons on DNCC tickets | Both DNCC tickets listed, no buttons on either | Pass | WORK-3 |
+| TC-37 | Official of the other corporation | Sign in as M. Hasan (DSCC), look at the resolved DNCC ticket | No Verify button | Round 2: Verify shown and verifying worked (BUG-05). After the fix: no Verify on the dashboard or the ticket page; Md. Kamal Hossain (DNCC) can still verify it | Pass | WORK-3 |
 | TC-38 | Verify | As Md. Kamal Hossain press Verify | Completion photo shown; must confirm the check | Photo shown; Verify disabled until the check box is ticked; ticket Verified | Pass | WORK-2, BR-5 |
 | TC-39 | Missed deadline | Assign a ticket, make it late (console command in section 3), reload | Ticket becomes Escalated, message shown | "SG-0002 … missed its deadline and went to a senior engineer", status Escalated, shown in "Past deadline" | Pass | SLA-2, DASH-3 |
 | TC-40 | Senior engineer takes over | As Engr. S. Rahman press Take over on the escalated ticket | Ticket In progress with the senior engineer | Round 2: became In progress, then escalated again within seconds (BUG-03). After the fix: stayed In progress with Engr. S. Rahman for over a minute, "Mark resolved" shown | Pass | SLA-3, BR-4 |
@@ -207,32 +207,25 @@ Cases marked * were run in round 1 (17 Dec); all others were run in round 2 (19 
 | | Count |
 |---|---|
 | Test cases | 51 |
-| Pass | 46 |
-| Fail | 5 |
+| Pass | 51 |
+| Fail | 0 |
 
 ## 6. Bugs found
 
-| ID | Bug | Steps to see it | Severity | SRS | Status |
-|---|---|---|---|---|---|
-| BUG-01 | A complaint can be sent without a photo. | TC-21 | Medium | REP-1 | Open |
-| BUG-02 | The description must be at least 10 characters, but the SRS says it is optional. Code or SRS should be changed to match. | TC-22 | Low | REP-1 | Open |
-| BUG-03 | When a senior engineer takes over an escalated ticket, it is escalated again straight away, because the old deadline is still in the past. Both the app (`escalateOverdue` in `src/lib/queue.ts`) and the database job (`escalate_overdue()`) do this. The take-over should give a new deadline, or escalated tickets taken over by a senior should not be escalated again. | TC-39, TC-40 | High | SLA-3, BR-4 | Fixed |
-| BUG-04 | For a ward with no engineer, Assign engineer offers engineers from another ward. With demo accounts the assignment goes through. With real accounts the database refuses it ("That engineer works in another ward"), so the official gets an error. | TC-31 | Low | WORK-3 | Open |
-| BUG-05 | An official from DSCC sees a Verify button on a DNCC ticket, and in demo mode the verify works. The database refuses it for real accounts. | TC-37 | Low | WORK-3 | Open |
-| BUG-06 | A photo with no road problem is shown as "Other hazard (100% sure)". The model's "normal" label is mapped to "Other hazard". | TC-17 | Low | PHOTO-4 | Open |
-| BUG-07 | Signed-in users can insert into the `tickets` table directly, which skips the duplicate check in `file_complaint`. Found by reading `20261202000000_duplicate_detection.sql`. | Code review | Medium | DUP-4 | Open |
-| BUG-08 | Any signed-in user, even a resident, may run `escalate_overdue()`. It only escalates late tickets, so the risk is small. | Code review | Low | SEC-4 | Open |
-| BUG-09 | The README has no setup or "how to run" steps (section 2 of this file has them). | Open `README.md` | Low | SRS 2.6 | Open |
-| BUG-10 | In dev mode, Next.js shows "Hydration failed" on `/report` and `/hotspots` (from `RoleGate`). The pages still work. | Open the page in dev mode, see the red badge | Low | – | Open |
+We found 10 bugs while testing. All of them are now fixed and re-tested. Earlier, in round 1, we also found 3 problems that the team fixed in PR #18 (completion photo not required, completion form using a storage bucket that did not exist, no buttons for the ward report export); these are confirmed by TC-34, TC-35, TC-45 and TC-46.
 
-**Fixed after testing:**
-
-| Old problem | Fixed in | Confirmed by |
-|---|---|---|
-| An engineer could mark a ticket resolved without a completion photo (WORK-4) | PR #18 | TC-34, TC-35 |
-| The completion form uploaded to a storage bucket that did not exist | PR #18 (`CompleteWorkModal`) | TC-35 |
-| No buttons for the ward report export | PR #18 | TC-45, TC-46 |
-| BUG-03: a ticket taken over by a senior engineer was escalated again straight away. Now a ticket escalates only once (`needsEscalation` in `src/lib/queue.ts` and `escalate_overdue()` in `20261220000000_escalate_once.sql`) | This branch | TC-40, unit test in `queue.test.ts` |
+| ID | Bug | Found by | Severity | SRS | Fix | Re-tested by | Status |
+|---|---|---|---|---|---|---|---|
+| BUG-01 | A complaint could be sent without a photo. | TC-21 | Medium | REP-1 | The report form now requires a photo (`ReportForm.tsx`) | TC-21 | Fixed |
+| BUG-02 | The description had to be at least 10 characters, but the SRS says it is optional. | TC-22 | Low | REP-1 | Description is optional, the label says "(optional)" (`ReportForm.tsx`) | TC-22 | Fixed |
+| BUG-03 | A ticket taken over by a senior engineer was escalated again straight away, because its old deadline was still in the past. | TC-39, TC-40 | High | SLA-3, BR-4 | A ticket escalates only once: `needsEscalation` in `queue.ts` and `escalate_overdue()` in `20261220000000_escalate_once.sql` | TC-40, `queue.test.ts` | Fixed |
+| BUG-04 | For a ward with no engineer, Assign engineer offered engineers from another ward. | TC-31 | Low | WORK-3 | The demo list uses the same rule as the database: same ward and corporation (`AssignEngineerModal.tsx`) | TC-31 | Fixed |
+| BUG-05 | An official from DSCC saw a Verify button on a DNCC ticket. While checking this we also saw that demo staff had no area limit at all. | TC-37 | Low | WORK-3 | Staff get buttons only for tickets in their own ward (engineers) or corporation (seniors, officials), for demo and real accounts (`inViewerArea` in `queue.ts`; ward and corporation now read from the profile in `auth.ts`) | TC-36, TC-37, `queue.test.ts` | Fixed |
+| BUG-06 | A photo with no road problem was shown as "Other hazard (100% sure)". | TC-17 | Low | PHOTO-4 | The model's "normal" label is kept apart and shown as "The AI did not find a road problem" (`classifier.ts`, `classifier-rules.ts`) | TC-17, `classifier-rules.test.ts` | Fixed |
+| BUG-07 | Signed-in users could insert into the `tickets` table directly, which skipped the duplicate check in `file_complaint`. | Code review | Medium | DUP-4 | Direct insert permission removed (`20261220010000_tighten_ticket_access.sql`); filing still works through `file_complaint` | Permission check in the Supabase SQL editor: `authenticated` has no insert on `tickets` and can still run `file_complaint` | Fixed |
+| BUG-08 | Any signed-in user, even a resident, could run `escalate_overdue()`. | Code review | Low | SEC-4 | Permission removed (same migration); only the pg_cron job runs it | Same permission check: `authenticated` cannot run it | Fixed |
+| BUG-09 | The README had no setup or "how to run" steps. | Reading `README.md` | Low | SRS 2.6 | README now has setup, environment and test steps | Open `README.md` | Fixed |
+| BUG-10 | In dev mode, Next.js showed "Hydration failed" on `/report`, `/hotspots` and `/login`. Parts of a page that load later were given the signed-in state while the server had drawn the signed-out one. | Dev mode badge | Low | – | `useSession` gives React the signed-out state while it hydrates (`store/hooks.ts`, `store/session.ts`) | Reloaded `/report`, `/hotspots`, `/login` while signed in: "No issues", no hydration errors in the console | Fixed |
 
 ## 7. Known limitations
 
@@ -240,4 +233,4 @@ Cases marked * were run in round 1 (17 Dec); all others were run in round 2 (19 
 - Ward boundaries are approximate (nearest of 20 ward centres).
 - The PDF export uses a font without Bangla letters, so Bangla names will not show correctly in the PDF. The CSV is fine.
 - Next.js 16.4.2 has a known security notice. The team decided not to upgrade before the demo.
-- Database security rules (RLS) were checked by reading the SQL migrations, not by attacking the live database.
+- Database security rules (RLS) were checked by reading the SQL migrations and by read-only permission checks in the Supabase SQL editor, not by attacking the live database.

@@ -17,8 +17,45 @@ Citizens report a problem with a photo, a location and a short description in Ba
 5. Shows officials a map of where problems are happening, including recurring hotspots ranked by risk.
 
 
+## Getting started
+
 You need Node.js 22 or newer.
 
+1. Clone the repository and install the packages:
+
+   ```bash
+   git clone https://github.com/Asifkamal05/ShebaGrid.git
+   cd ShebaGrid
+   npm ci
+   ```
+
+2. Create a file called `.env.local` in the project folder (ask the team for the values):
+
+   ```
+   NEXT_PUBLIC_SUPABASE_URL=...
+   NEXT_PUBLIC_SUPABASE_ANON_KEY=...
+   # Optional: set to "off" to hide the demo accounts on the Sign in page
+   NEXT_PUBLIC_DEMO_ACCOUNTS=on
+   ```
+
+3. Start the app and open http://localhost:3000:
+
+   ```bash
+   npm run dev
+   ```
+
+The database tables and functions are in `supabase/migrations`. Each file is run once, in order, in the Supabase SQL editor.
+
+## Running the tests
+
+```bash
+npm run lint        # code style
+npm run typecheck   # TypeScript errors
+npm test            # unit tests (Vitest)
+npm run build       # production build
+```
+
+The same checks run on GitHub Actions for every pull request. The test plan, manual test cases and results are in [docs/TESTING.md](docs/TESTING.md).
 
 ## Team
 

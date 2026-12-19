@@ -78,6 +78,17 @@ export function personaFor(role: Role, personaId?: string | null): Persona {
   return chosen && chosen.role === role ? chosen : PERSONAS[role];
 }
 
+/** Where this person works: from the profile for an account, from the demo persona otherwise. */
+export function staffArea(
+  role: Role,
+  account: { corporation?: Corporation | null; ward?: number | null } | null | undefined,
+  personaId?: string | null,
+): { corporation: Corporation | null; ward: number | null } {
+  if (account) return { corporation: account.corporation ?? null, ward: account.ward ?? null };
+  const persona = personaFor(role, personaId);
+  return { corporation: persona.corporation, ward: persona.ward ?? null };
+}
+
 /** The name to show for whoever is signed in: their own for an account, the demo persona's otherwise. */
 export function displayName(
   role: Role,

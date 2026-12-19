@@ -1,6 +1,6 @@
 import { wardEngineer } from "./people";
 import { STATUS_ACTION, isClosed, isFixedThisWeek, isOverdue, nextStatus, timeLeft } from "./sla";
-import type { Complaint, Role, Status } from "./types";
+import type { Complaint, Corporation, Role, Status } from "./types";
 
 /** Queue order: open before closed, most overdue first, then most urgent, then soonest due. */
 export function compareByPriority(now: string) {
@@ -75,6 +75,20 @@ export function actionFor(role: Role | null, status: Status): string | null {
 export interface Viewer {
   id: string | null;
   name: string;
+  /** Where they work. Left out or null means no limit, as in the database. */
+  corporation?: Corporation | null;
+  ward?: number | null;
+}
+
+/**
+ * True when the ticket is in the viewer's area: a ward engineer works in their own ward,
+ * a senior engineer or official in their own corporation (SRS WORK-3).
+ */
+export function inViewerArea(role: Role | null, complaint: Complaint, viewer: Viewer): boolean {
+  if (!role || role === "resident") return true;
+  if (viewer.corporation && viewer.corporation !== complaint.corporation) return false;
+  if (role === "engineer" && viewer.ward && viewer.ward !== complaint.ward) return false;
+  return true;
 }
 
 /**
@@ -92,7 +106,8 @@ export function isSomeoneElsesWork(complaint: Complaint, viewer: Viewer): boolea
 /** The button text for this person on this ticket, or null if it is not theirs to move. */
 export function actionForTicket(role: Role | null, complaint: Complaint, viewer: Viewer): string | null {
   const action = actionFor(role, complaint.status);
-  if (!action || role === "official") return action;
+  if (!action || !inViewerArea(role, complaint, viewer)) return null;
+  if (role === "official") return action;
   return isSomeoneElsesWork(complaint, viewer) ? null : action;
 }
 

@@ -3,16 +3,35 @@ import { authMessage } from "./authMessages";
 import { ROLES } from "./people";
 import { session, signIn, signOut } from "./store/session";
 import { supabase } from "./supabase";
-import type { Role } from "./types";
+import type { Corporation, Role } from "./types";
 
 function readProfile(userId: string) {
-  return supabase.from("profiles").select("full_name, role").eq("id", userId).maybeSingle();
+  return supabase
+    .from("profiles")
+    .select("full_name, role, ward, corporation")
+    .eq("id", userId)
+    .maybeSingle();
+}
+
+interface Profile {
+  full_name: string | null;
+  role: string;
+  ward?: string | null;
+  corporation?: string | null;
 }
 
 /** Opens the app's session for this person, using the role and name from their profile. */
-function openSession(user: User, profile: { full_name: string | null; role: string } | null): Role {
+function openSession(user: User, profile: Profile | null): Role {
   const role = ROLES.find((r) => r === profile?.role) ?? "resident";
-  signIn(role, { id: user.id, name: profile?.full_name || user.email || "Resident" });
+  const ward = Number(profile?.ward);
+  const corporation: Corporation | null =
+    profile?.corporation === "DNCC" || profile?.corporation === "DSCC" ? profile.corporation : null;
+  signIn(role, {
+    id: user.id,
+    name: profile?.full_name || user.email || "Resident",
+    corporation,
+    ward: Number.isInteger(ward) && ward > 0 ? ward : null,
+  });
   return role;
 }
 

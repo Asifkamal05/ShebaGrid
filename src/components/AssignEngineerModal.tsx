@@ -13,16 +13,23 @@ interface Props {
   onClose: () => void;
 }
 
-/** The demo ward engineers of the complaint's corporation (all of them if it has none), its ward first. */
+/**
+ * The demo ward engineers who may take this complaint: same corporation and same ward, the
+ * same rule as the database's assignable_engineers. An engineer with no ward set may work anywhere
+ * in their corporation.
+ */
 function demoEngineers(complaint: Complaint): AssignableEngineer[] {
-  const engineers = DEMO_ACCOUNTS.filter((p) => p.role === "engineer");
-  const sameCorporation = engineers.filter((p) => p.corporation === complaint.corporation);
-  return (sameCorporation.length > 0 ? sameCorporation : engineers)
+  return DEMO_ACCOUNTS.filter(
+    (p) =>
+      p.role === "engineer" &&
+      (!p.corporation || p.corporation === complaint.corporation) &&
+      (!p.ward || p.ward === complaint.ward),
+  )
     .map((p) => ({
       id: p.id,
       name: p.name,
       ward: p.ward ? String(p.ward) : null,
-      inWard: p.corporation === complaint.corporation && p.ward === complaint.ward,
+      inWard: p.ward === complaint.ward,
     }))
     .sort((a, b) => Number(b.inWard) - Number(a.inWard));
 }

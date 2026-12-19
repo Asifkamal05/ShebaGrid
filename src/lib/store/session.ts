@@ -1,12 +1,15 @@
 import { setDemoCookie } from "../demo";
 import { DEMO_ACCOUNTS, ROLES } from "../people";
-import type { Role } from "../types";
+import type { Corporation, Role } from "../types";
 import { createStore } from "./create-store";
 
 /** A real Supabase account. Demo accounts have none. */
 export interface Account {
   id: string;
   name: string;
+  /** Where a staff account works, from its profile. Empty means no limit. */
+  corporation?: Corporation | null;
+  ward?: number | null;
 }
 
 export interface SessionState {
@@ -22,12 +25,15 @@ const KEY = "shebagrid.session";
 const ACCOUNT_KEY = "shebagrid.account";
 const PERSONA_KEY = "shebagrid.persona";
 
-export const session = createStore<SessionState>({
+/** The state before the browser is asked: what the server renders, signed out. */
+export const SERVER_SESSION: SessionState = {
   hydrated: false,
   role: null,
   account: null,
   persona: null,
-});
+};
+
+export const session = createStore<SessionState>(SERVER_SESSION);
 
 /** The saved demo account, if it is one for this role. */
 function readPersona(role: Role): string | null {
