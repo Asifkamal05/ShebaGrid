@@ -5,6 +5,7 @@ import {
   advance,
   compareByPriority,
   escalateOverdue,
+  inViewerArea,
   isSomeoneElsesWork,
   needsEscalation,
   summarize,
@@ -159,5 +160,30 @@ describe("escalation", () => {
     expect(moved).toHaveLength(0);
     expect(complaints[0].status).toBe("in-progress");
     expect(complaints[0].assignee).toBe("Engr. S. Rahman");
+  });
+});
+
+describe("staff act only in their own area (WORK-3)", () => {
+  // The fixture ticket is in Mirpur-10, Ward 2, DNCC.
+  const resolved = complaint("resolved");
+  const open = complaint("open");
+
+  it("hides Verify from an official of the other corporation (BUG-05)", () => {
+    expect(actionForTicket("official", resolved, { id: null, name: "Engr. M. Hasan", corporation: "DSCC" })).toBeNull();
+    expect(
+      actionForTicket("official", resolved, { id: null, name: "Md. Kamal Hossain", corporation: "DNCC" }),
+    ).toBe("Verify");
+  });
+
+  it("keeps a ward engineer to their own ward and corporation", () => {
+    const ward15 = { id: null, name: "Engr. T. Islam", corporation: "DSCC" as const, ward: 15 };
+    const ward2 = { id: null, name: "Engr. N. Akter", corporation: "DNCC" as const, ward: 2 };
+    expect(inViewerArea("engineer", open, ward15)).toBe(false);
+    expect(actionForTicket("engineer", open, ward15)).toBeNull();
+    expect(actionForTicket("engineer", open, ward2)).toBe("Assign to me");
+  });
+
+  it("puts no limit on staff whose area is not set, as in the database", () => {
+    expect(inViewerArea("official", resolved, { id: "x", name: "Admin" })).toBe(true);
   });
 });

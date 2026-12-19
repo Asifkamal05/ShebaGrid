@@ -12,7 +12,7 @@ import { SparkIcon } from "@/components/ui/icons";
 import { UrgencyMeter } from "@/components/UrgencyMeter";
 import { CATEGORY_LABEL, formatDateTime } from "@/lib/format";
 import { complaintsNear } from "@/lib/hotspots";
-import { displayName } from "@/lib/people";
+import { displayName, staffArea } from "@/lib/people";
 import { actionForTicket } from "@/lib/queue";
 import { isClosed, slaHours } from "@/lib/sla";
 import { useComplaints, useComplaintsReady, useHotspots, useSession } from "@/lib/store/hooks";
@@ -83,9 +83,14 @@ export function ComplaintView({ id }: { id: string }) {
   const finishedLate = resolvedAt ? Date.parse(resolvedAt) > Date.parse(complaint.dueAt) : false;
   const hotspot = hotspots.find((h) => h.complaintIds.includes(complaint.id));
   const actorName = role ? displayName(role, account, persona) : null;
-  const action = actorName
-    ? actionForTicket(role, complaint, { id: account?.id ?? null, name: actorName })
-    : null;
+  const action =
+    role && actorName
+      ? actionForTicket(role, complaint, {
+          id: account?.id ?? null,
+          name: actorName,
+          ...staffArea(role, account, persona),
+        })
+      : null;
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">

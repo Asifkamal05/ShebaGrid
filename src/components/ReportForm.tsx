@@ -42,7 +42,7 @@ interface Photo {
 }
 
 /** Where the on-device AI photo check has got to. */
-type Verify = "idle" | "running" | "done" | "unsure" | "unavailable";
+type Verify = "idle" | "running" | "done" | "no-problem" | "unsure" | "unavailable";
 
 /** The AI gives up after this long, so a slow phone never blocks sending. */
 const VERIFY_TIMEOUT_MS = 15_000;
@@ -229,9 +229,9 @@ export function ReportForm() {
       .then((result) => {
         if (request.current !== ticket || timedOut) return;
         const decision = decide(result);
-        if (decision.kind === "unsure") {
+        if (decision.kind === "unsure" || decision.kind === "no-problem") {
           setPredicted(null);
-          setVerify("unsure");
+          setVerify(decision.kind);
           return;
         }
         setVerify("done");
@@ -277,9 +277,8 @@ function useMyLocation() {
     const next: Record<string, string> = {};
     if (!pin) next.pin = "Place a pin on the map, or choose an area.";
     else if (outside) next.pin = "This spot is outside Dhaka North and Dhaka South.";
+    if (!photo) next.photo = "Add a photo of the problem.";
     if (!category) next.category = "Choose what kind of problem this is.";
-    if (description.trim().length < 10)
-      next.description = "Describe the problem in at least 10 characters. Bangla or English is fine.";
     setErrors(next);
     if (Object.keys(next).length > 0 || !pin || !category || !estimate) return;
 
@@ -455,7 +454,7 @@ function useMyLocation() {
               {verify === "done" && predicted && (
                 <SparkIcon size={18} className="mt-0.5 shrink-0 text-brand-ink" />
               )}
-              {(verify === "unsure" || verify === "unavailable") && (
+              {(verify === "unsure" || verify === "no-problem" || verify === "unavailable") && (
                 <WarningIcon size={18} className="mt-0.5 shrink-0 text-survey-ink" />
               )}
               <p className="text-sm">
@@ -466,6 +465,8 @@ function useMyLocation() {
                     {Math.round(predicted.confidence * 100)}% sure). You can change it below.
                   </>
                 )}
+                {verify === "no-problem" &&
+                  "The AI did not find a road problem in this photo. If there is one, choose the problem type below."}
                 {verify === "unsure" &&
                   "The AI was not sure about this photo. Please choose the problem type below."}
                 {verify === "unavailable" &&
@@ -514,7 +515,7 @@ function useMyLocation() {
             <p id={`${uid}-cat-error`} className="mt-2 font-medium text-signal-ink">{errors.category}</p>
           )}
 
-          <label htmlFor={`${uid}-desc`} className="mt-5 block font-semibold">What is wrong?</label>
+          <label htmlFor={`${uid}-desc`} className="mt-5 block font-semibold">What is wrong? <span className="font-normal text-muted">(optional)</span></label>
           <textarea
             id={`${uid}-desc`}
             rows={4}

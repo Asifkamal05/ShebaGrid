@@ -6,12 +6,17 @@ import { PLACES } from "../places";
 import { MINUTE_MS } from "../time";
 import { NO_COMPLAINTS, clock, demo, ready } from "./demo";
 import { notifications } from "./notifications";
-import { session } from "./session";
+import { SERVER_SESSION, session } from "./session";
 import { theme } from "./theme";
 import { toasts } from "./toasts";
 
+/**
+ * The signed-in person. While React hydrates server HTML it is given the server's signed-out
+ * state, so a part of the page that hydrates late (inside Suspense) matches what the server
+ * drew, then updates straight after.
+ */
 export function useSession() {
-  return useSyncExternalStore(session.subscribe, session.get, session.get);
+  return useSyncExternalStore(session.subscribe, session.get, () => SERVER_SESSION);
 }
 
 export function useComplaints() {

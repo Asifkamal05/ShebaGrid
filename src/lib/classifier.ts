@@ -1,4 +1,4 @@
-import { normaliseLabel, type ClassificationResult } from "./classifier-rules";
+import { isNoProblemLabel, normaliseLabel, type ClassificationResult } from "./classifier-rules";
 import type { Category } from "./types";
 
 /**
@@ -25,6 +25,8 @@ interface LoadedModel {
   model: import("@tensorflow/tfjs").LayersModel;
   /** Model output order, already mapped to the app's categories. */
   labels: Category[];
+  /** Which outputs mean "no road problem" (the model's "normal" label). */
+  noProblem: boolean[];
   imageSize: number;
 }
 
@@ -54,6 +56,7 @@ async function load(): Promise<LoadedModel> {
   return {
     model,
     labels: metadata.labels.map(normaliseLabel),
+    noProblem: metadata.labels.map(isNoProblemLabel),
     imageSize: metadata.imageSize ?? DEFAULT_IMAGE_SIZE,
   };
 }
@@ -115,7 +118,7 @@ async function inputTensor(dataUrl: string, size: number): Promise<import("@tens
  * cannot be read; callers show "not available" and let the resident pick a type.
  */
 export async function classifyPhoto(dataUrl: string): Promise<ClassificationResult> {
-  const { model, labels, imageSize } = await loaded();
+  const { model, labels, noProblem, imageSize } = await loaded();
 
   let input: import("@tensorflow/tfjs").Tensor | null = null;
   let output: import("@tensorflow/tfjs").Tensor | null = null;
@@ -134,13 +137,20 @@ export async function classifyPhoto(dataUrl: string): Promise<ClassificationResu
       "open-manhole": 0,
       other: 0,
     };
+    // "No road problem" is kept apart, so it is never counted as an "Other hazard".
+    let noProblemScore = 0;
     labels.forEach((category, i) => {
-      scores[category] = Math.max(scores[category], values[i] ?? 0);
+      const value = values[i] ?? 0;
+      if (noProblem[i]) noProblemScore = Math.max(noProblemScore, value);
+      else scores[category] = Math.max(scores[category], value);
     });
 
-    let best: Category = labels[0] ?? "other";
+    let best: Category = labels.find((_, i) => !noProblem[i]) ?? "other";
     for (const category of labels) {
       if (scores[category] > scores[best]) best = category;
+    }
+    if (noProblemScore > scores[best]) {
+      return { category: "other", confidence: noProblemScore, scores, noProblem: true };
     }
     return { category: best, confidence: scores[best], scores };
   } finally {
