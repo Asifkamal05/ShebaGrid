@@ -2,7 +2,7 @@
 
 Group 05
 
-This document is our test plan and our test results. Every manual test case has clear steps, so anyone can repeat it on their own computer and check our results. Requirement IDs (like REP-1 or WORK-4) come from our SRS (`ShebaGrid_SRS_V1.2.docx`).
+This document is our test plan and our test results. Every manual test case has clear steps, so anyone can repeat it on their own computer and check our results. Requirement IDs (like REP-1 or WORK-4) come from our SRS.
 
 Contents:
 1. Test environment
