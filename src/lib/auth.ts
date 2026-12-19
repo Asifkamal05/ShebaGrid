@@ -70,9 +70,9 @@ export async function continueWithGoogle(): Promise<string | null> {
 }
 
 /** Opens a demo account. A real sign-in left over is dropped, so the demo role is the one that counts. */
-export async function signInAsDemo(role: Role) {
+export async function signInAsDemo(role: Role, persona: string | null = null) {
   await supabase.auth.signOut({ scope: "local" });
-  signIn(role);
+  signIn(role, null, persona);
 }
 
 /** Signs out of the app and of Supabase. */

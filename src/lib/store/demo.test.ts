@@ -5,6 +5,7 @@ vi.mock("@/lib/remote", () => ({
   loadComplaints: vi.fn(async () => []),
   fileComplaint: vi.fn(),
   advanceComplaint: vi.fn(async () => null),
+  assignComplaint: vi.fn(async () => null),
   uploadCompletionPhoto: vi.fn(async () => "https://example.test/proof.jpg"),
   uploadPhoto: vi.fn(),
 }));
@@ -119,6 +120,56 @@ describe("the browser store", () => {
     await moveTicket(id, { role: "official", name: "Md. Kamal Hossain" });
     expect(demo.get()[0].status).toBe("verified");
     expect(demo.get()[0].proofPhoto).toBe("data:image/jpeg;base64,AA");
+    stop();
+  });
+
+  it("makes the executive engineer choose who gets a complaint", async () => {
+    const { demo, submitComplaint, moveTicket, assignTicket, startDemo } = await freshStore();
+    const stop = startDemo();
+    const { id } = submitComplaint(spot);
+
+    const oneClick = await moveTicket(id, { role: "official", name: "Md. Kamal Hossain" });
+    expect(oneClick).toMatch(/choose which engineer/i);
+    expect(demo.get()[0].status).toBe("open");
+
+    expect(await assignTicket(id, { id: null, name: "Engr. N. Akter" })).toBeNull();
+    expect(demo.get()[0].status).toBe("assigned");
+    expect(demo.get()[0].assignee).toBe("Engr. N. Akter");
+    expect(demo.get()[0].history.at(-1)?.status).toBe("assigned");
+    stop();
+  });
+
+  it("lets only the assigned engineer start and finish the work", async () => {
+    const { demo, submitComplaint, moveTicket, assignTicket, startDemo } = await freshStore();
+    const stop = startDemo();
+    const { id } = submitComplaint(spot);
+    await assignTicket(id, { id: null, name: "Engr. N. Akter" });
+
+    const senior = await moveTicket(id, { role: "senior", name: "Engr. S. Rahman" });
+    expect(senior).toMatch(/assigned to Engr\. N\. Akter/);
+    const other = await moveTicket(id, { role: "engineer", name: "Engr. Someone Else" });
+    expect(other).toMatch(/assigned to Engr\. N\. Akter/);
+    expect(demo.get()[0].status).toBe("assigned");
+
+    expect(await moveTicket(id, { role: "engineer", name: "Engr. N. Akter" })).toBeNull();
+    expect(demo.get()[0].status).toBe("in-progress");
+
+    const late = await assignTicket(id, { id: null, name: "Engr. Someone Else" });
+    expect(late).toMatch(/already started/);
+    expect(demo.get()[0].assignee).toBe("Engr. N. Akter");
+    stop();
+  });
+
+  it("keeps a ticket given to one ward 2 engineer away from the other", async () => {
+    const { demo, submitComplaint, moveTicket, assignTicket, startDemo } = await freshStore();
+    const stop = startDemo();
+    const { id } = submitComplaint(spot);
+    await assignTicket(id, { id: null, name: "Engr. R. Chowdhury" });
+
+    expect(await moveTicket(id, { role: "engineer", name: "Engr. N. Akter" })).toMatch(/Engr\. R\. Chowdhury/);
+    expect(demo.get()[0].status).toBe("assigned");
+    expect(await moveTicket(id, { role: "engineer", name: "Engr. R. Chowdhury" })).toBeNull();
+    expect(demo.get()[0].status).toBe("in-progress");
     stop();
   });
 

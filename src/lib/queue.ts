@@ -71,6 +71,31 @@ export function actionFor(role: Role | null, status: Status): string | null {
   return STATUS_ACTION[status];
 }
 
+/** Who is looking at a ticket: their account id (null for demo accounts) and display name. */
+export interface Viewer {
+  id: string | null;
+  name: string;
+}
+
+/**
+ * True when a ticket in work belongs to a named person other than the viewer. Database
+ * tickets compare accounts; demo tickets compare names. Tickets assigned the old way, to a
+ * post such as "Ward 2 engineer, DNCC", belong to nobody in particular.
+ */
+export function isSomeoneElsesWork(complaint: Complaint, viewer: Viewer): boolean {
+  if (complaint.status !== "assigned" && complaint.status !== "in-progress") return false;
+  if (!complaint.assignee || /^Ward \d+ engineer\b/.test(complaint.assignee)) return false;
+  if (complaint.assigneeId) return complaint.assigneeId !== viewer.id;
+  return complaint.assignee !== viewer.name;
+}
+
+/** The button text for this person on this ticket, or null if it is not theirs to move. */
+export function actionForTicket(role: Role | null, complaint: Complaint, viewer: Viewer): string | null {
+  const action = actionFor(role, complaint.status);
+  if (!action || role === "official") return action;
+  return isSomeoneElsesWork(complaint, viewer) ? null : action;
+}
+
 /** The name recorded when this person moves a ticket forward. */
 export function actorFor(role: Role, name: string, complaint: Complaint): string {
   return role === "official" ? wardEngineer(complaint.corporation, complaint.ward) : name;

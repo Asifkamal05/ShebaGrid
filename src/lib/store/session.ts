@@ -1,5 +1,5 @@
 import { setDemoCookie } from "../demo";
-import { ROLES } from "../people";
+import { DEMO_ACCOUNTS, ROLES } from "../people";
 import type { Role } from "../types";
 import { createStore } from "./create-store";
 
@@ -14,12 +14,30 @@ export interface SessionState {
   hydrated: boolean;
   role: Role | null;
   account: Account | null;
+  /** Which demo account is signed in (see DEMO_ACCOUNTS); null for real accounts. */
+  persona: string | null;
 }
 
 const KEY = "shebagrid.session";
 const ACCOUNT_KEY = "shebagrid.account";
+const PERSONA_KEY = "shebagrid.persona";
 
-export const session = createStore<SessionState>({ hydrated: false, role: null, account: null });
+export const session = createStore<SessionState>({
+  hydrated: false,
+  role: null,
+  account: null,
+  persona: null,
+});
+
+/** The saved demo account, if it is one for this role. */
+function readPersona(role: Role): string | null {
+  try {
+    const id = localStorage.getItem(PERSONA_KEY);
+    return DEMO_ACCOUNTS.some((p) => p.id === id && p.role === role) ? id : null;
+  } catch {
+    return null;
+  }
+}
 
 function readAccount(): Account | null {
   try {
@@ -40,29 +58,34 @@ export function hydrateSession() {
   }
   const role = ROLES.find((r) => r === saved) ?? null;
   const account = role ? readAccount() : null;
+  const persona = role && !account ? readPersona(role) : null;
   setDemoCookie(role && !account ? role : null);
-  session.set({ hydrated: true, role, account });
+  session.set({ hydrated: true, role, account, persona });
 }
 
-export function signIn(role: Role, account: Account | null = null) {
+export function signIn(role: Role, account: Account | null = null, persona: string | null = null) {
+  const demoPersona = account ? null : persona;
   try {
     localStorage.setItem(KEY, role);
     setDemoCookie(account ? null : role);
     if (account) localStorage.setItem(ACCOUNT_KEY, JSON.stringify(account));
     else localStorage.removeItem(ACCOUNT_KEY);
+    if (demoPersona) localStorage.setItem(PERSONA_KEY, demoPersona);
+    else localStorage.removeItem(PERSONA_KEY);
   } catch {
     // The session then lasts until the page is closed.
   }
-  session.set({ hydrated: true, role, account });
+  session.set({ hydrated: true, role, account, persona: demoPersona });
 }
 
 export function signOut() {
   try {
     localStorage.removeItem(KEY);
     localStorage.removeItem(ACCOUNT_KEY);
+    localStorage.removeItem(PERSONA_KEY);
     setDemoCookie(null);
   } catch {
     // Nothing to remove.
   }
-  session.set({ hydrated: true, role: null, account: null });
+  session.set({ hydrated: true, role: null, account: null, persona: null });
 }

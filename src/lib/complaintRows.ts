@@ -17,6 +17,7 @@ export interface ComplaintRow {
   reported_at: string;
   updated_at: string;
   assignee: string | null;
+  assignee_id?: string | null;
   repeat_after_repair: boolean;
   reporter_id: string;
   zone_id: string | null;
@@ -66,6 +67,7 @@ export function rowToComplaint(row: ComplaintRow, accountId: string | null): Com
     updatedAt: toIso(row.updated_at),
     dueAt: toIso(row.due_at),
     assignee: row.assignee,
+    ...(row.assignee_id ? { assigneeId: row.assignee_id } : {}),
     ...(row.photo_url ? { photo: row.photo_url } : {}),
     ...(row.proof_photo_url ? { proofPhoto: row.proof_photo_url } : {}),
     ...(predicted ? { predictedCategory: predicted } : {}),

@@ -6,7 +6,7 @@ import { useState } from "react";
 import { continueWithGoogle, signInAsDemo, signOutEverywhere, startSession } from "@/lib/auth";
 import { DEMO_ENABLED } from "@/lib/demo";
 import { authMessage } from "@/lib/authMessages";
-import { PERSONAS, ROLES, canOpen, roleHome } from "@/lib/people";
+import { DEMO_ACCOUNTS, canOpen, roleHome } from "@/lib/people";
 import { useSession } from "@/lib/store/hooks";
 import { supabase } from "@/lib/supabase";
 import type { Role } from "@/lib/types";
@@ -25,7 +25,7 @@ function destination(next: string | null, role: Role): string {
 export function LoginPanel() {
   const router = useRouter();
   const next = useSearchParams().get("next");
-  const { role: current } = useSession();
+  const { role: current, persona: currentPersona } = useSession();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
@@ -130,15 +130,15 @@ export function LoginPanel() {
           <h2 id="demo" className="text-2xl font-bold">Demo accounts</h2>
           <p className="mt-1 text-sm text-muted">For trying each role without an account.</p>
           <ul className="mt-4 space-y-3">
-            {ROLES.map((role) => {
-              const persona = PERSONAS[role];
-              const active = current === role;
+            {DEMO_ACCOUNTS.map((persona) => {
+              const { role } = persona;
+              const active = current === role && (currentPersona ?? role) === persona.id;
               return (
-                <li key={role}>
+                <li key={persona.id}>
                   <button
                     type="button"
                     onClick={async () => {
-                      await signInAsDemo(role);
+                      await signInAsDemo(role, persona.id);
                       router.push(destination(next, role));
                     }}
                     className={`flex w-full items-center gap-4 rounded-ui border-2 p-4 text-left transition-colors ${

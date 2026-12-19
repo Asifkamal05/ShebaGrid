@@ -93,6 +93,11 @@ describe("rowToComplaint", () => {
 });
 
 describe("languageOf", () => {
+  it("keeps the assigned engineer's account so the dashboard knows whose work it is", () => {
+    expect(rowToComplaint({ ...row, assignee_id: "acc-1" }, "someone").assigneeId).toBe("acc-1");
+    expect(rowToComplaint({ ...row, assignee_id: null }, "someone").assigneeId).toBeUndefined();
+  });
+
   it("spots Bangla", () => {
     expect(languageOf("রাস্তায় গর্ত")).toBe("bn");
     expect(languageOf("pothole near the school")).toBe("en");

@@ -1,99 +1,185 @@
-'use client';
+"use client";
 
-import { useState } from 'react';
-import { supabase } from '@/lib/supabase';
+import { useEffect, useId, useState } from "react";
+import { CheckIcon, WarningIcon } from "@/components/ui/icons";
+import { DEMO_ACCOUNTS } from "@/lib/people";
+import { listAssignableEngineers, type AssignableEngineer } from "@/lib/remote";
+import { assignTicket } from "@/lib/store/demo";
+import { useSession } from "@/lib/store/hooks";
+import type { Complaint } from "@/lib/types";
 
-export interface WardEngineer {
-  id: string;
-  full_name: string;
-  ward: string;
-}
-
-interface AssignModalProps {
-  ticket: { id: string; title: string; area: string; urgency: number } | null;
-  engineers: WardEngineer[];
+interface Props {
+  complaint: Complaint;
   onClose: () => void;
-  onAssigned: () => void;
 }
 
-export function AssignEngineerModal({
-  ticket,
-  engineers,
-  onClose,
-  onAssigned,
-}: AssignModalProps) {
-  const [selectedId, setSelectedId] = useState('');
+/** The demo ward engineers of the complaint's corporation (all of them if it has none), its ward first. */
+function demoEngineers(complaint: Complaint): AssignableEngineer[] {
+  const engineers = DEMO_ACCOUNTS.filter((p) => p.role === "engineer");
+  const sameCorporation = engineers.filter((p) => p.corporation === complaint.corporation);
+  return (sameCorporation.length > 0 ? sameCorporation : engineers)
+    .map((p) => ({
+      id: p.id,
+      name: p.name,
+      ward: p.ward ? String(p.ward) : null,
+      inWard: p.corporation === complaint.corporation && p.ward === complaint.ward,
+    }))
+    .sort((a, b) => Number(b.inWard) - Number(a.inWard));
+}
+
+/**
+ * Lets the executive engineer choose which ward engineer gets a complaint. Only that engineer
+ * is told, and only they can start and finish the work.
+ */
+export function AssignEngineerModal({ complaint, onClose }: Props) {
+  const titleId = useId();
+  const isAccount = useSession().account !== null;
+  const [engineers, setEngineers] = useState<AssignableEngineer[] | null>(
+    isAccount ? null : demoEngineers(complaint),
+  );
+  const [chosen, setChosen] = useState<string | null>(() => {
+    if (isAccount) return null;
+    const own = demoEngineers(complaint).filter((e) => e.inWard);
+    return own.length === 1 ? own[0].id : null;
+  });
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  if (!ticket) return null;
-
-  async function handleAssign() {
-    const engineer = engineers.find((e) => e.id === selectedId);
-    if (!engineer || !ticket) return;
-
-    setSaving(true);
-    const { error } = await supabase
-      .from('tickets')
-      .update({
-        assigned_engineer_id: engineer.id,
-        assigned_engineer_name: engineer.full_name,
-        status: 'in_progress',
+  useEffect(() => {
+    if (!isAccount || !complaint.dbId) return;
+    let live = true;
+    listAssignableEngineers(complaint.dbId)
+      .then((list) => {
+        if (!live) return;
+        setEngineers(list);
+        // Pre-select when only one engineer works in this ward.
+        const own = list.filter((e) => e.inWard);
+        if (own.length === 1) setChosen(own[0].id);
       })
-      .eq('id', ticket.id);
+      .catch((err: unknown) => {
+        if (!live) return;
+        setEngineers([]);
+        setError(err instanceof Error ? err.message : "The engineers could not be loaded.");
+      });
+    return () => {
+      live = false;
+    };
+  }, [isAccount, complaint.dbId]);
 
-    setSaving(false);
-    if (!error) {
-      onAssigned();
-      onClose();
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !saving) onClose();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [saving, onClose]);
+
+  const list = isAccount && !complaint.dbId ? [] : engineers;
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    if (saving) return;
+    const engineer = list?.find((e) => e.id === chosen);
+    if (!engineer) {
+      setError("Choose an engineer first.");
+      return;
     }
+    setSaving(true);
+    setError(null);
+    const problem = await assignTicket(complaint.id, {
+      id: isAccount ? engineer.id : null,
+      name: engineer.name,
+    });
+    setSaving(false);
+    if (problem) {
+      setError(problem);
+      return;
+    }
+    onClose();
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
-      <div className="w-full max-w-md rounded-lg border border-zinc-700 bg-zinc-900 p-6 text-white">
-        <div className="flex items-center justify-between">
-          <h2 className="text-lg font-semibold">New Work — Assign Ward Engineer</h2>
-          <span className="rounded bg-amber-500/20 px-2 py-0.5 text-xs text-amber-300">
-            Urgency {ticket.urgency}/5
-          </span>
-        </div>
+    <div
+      className="fixed inset-0 z-50 flex items-end justify-center bg-ink/60 backdrop-blur-sm sm:items-center sm:p-6"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget && !saving) onClose();
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-t-2xl border-l-[6px] border-brand bg-panel p-6 shadow-lift sm:rounded-ui sm:p-8"
+      >
+        <p className="font-semibold text-brand-ink">Assign engineer</p>
+        <h2 id={titleId} className="mt-1 text-3xl font-bold">{complaint.id}</h2>
+        <p className="mt-1 text-muted">
+          {complaint.title} in {complaint.area}, Ward {complaint.ward}, {complaint.corporation}
+        </p>
 
-        <p className="mt-2 text-sm text-zinc-300">{ticket.title}</p>
-        <p className="text-xs text-zinc-400">Location: {ticket.area}</p>
+        <form onSubmit={submit} noValidate className="mt-5 space-y-4">
+          <p>Choose who will do this repair. Only they will see it as their work and be notified.</p>
 
-        <label className="mt-4 block text-sm font-medium text-zinc-300">
-          Select Ward Engineer
-        </label>
-        <select
-          value={selectedId}
-          onChange={(e) => setSelectedId(e.target.value)}
-          className="mt-1 w-full rounded border border-zinc-700 bg-zinc-800 p-2 text-sm text-white"
-        >
-          <option value="">-- Choose an engineer --</option>
-          {engineers.map((eng) => (
-            <option key={eng.id} value={eng.id}>
-              {eng.full_name} ({eng.ward})
-            </option>
-          ))}
-        </select>
+          {list === null ? (
+            <p className="text-muted" role="status">
+              Loading engineers…
+            </p>
+          ) : list.length === 0 ? (
+            <p className="text-muted">
+              No ward engineer is set up for Ward {complaint.ward}, {complaint.corporation} yet.
+            </p>
+          ) : (
+            <fieldset>
+              <legend className="sr-only">Engineers</legend>
+              <ul className="space-y-2">
+                {list.map((e) => (
+                  <li key={e.id}>
+                    <label className="flex cursor-pointer items-center gap-3 rounded-ui border-2 border-line px-4 py-3 hover:border-brand-ink has-[:checked]:border-brand-ink has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brand-ink">
+                      <input
+                        type="radio"
+                        name="engineer"
+                        value={e.id}
+                        checked={chosen === e.id}
+                        onChange={() => setChosen(e.id)}
+                        className="size-4 accent-brand"
+                      />
+                      <span className="font-semibold">{e.name}</span>
+                      <span className="ml-auto text-sm text-muted">
+                        {e.inWard ? `Ward ${e.ward} engineer` : e.ward ? `Ward ${e.ward}` : "Any ward"}
+                      </span>
+                    </label>
+                  </li>
+                ))}
+              </ul>
+            </fieldset>
+          )}
 
-        <div className="mt-6 flex justify-end gap-2">
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded border border-zinc-600 px-4 py-1.5 text-sm text-zinc-300"
-          >
-            Later
-          </button>
-          <button
-            type="button"
-            disabled={!selectedId || saving}
-            onClick={handleAssign}
-            className="rounded bg-amber-400 px-4 py-1.5 text-sm font-medium text-black disabled:opacity-50"
-          >
-            {saving ? 'Assigning...' : 'Assign Work'}
-          </button>
-        </div>
+          {error && (
+            <p role="alert" className="flex items-start gap-2 font-medium text-signal-ink">
+              <WarningIcon size={18} className="mt-0.5 shrink-0" />
+              <span>{error}</span>
+            </p>
+          )}
+
+          <div className="flex flex-wrap justify-end gap-3 pt-2">
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={saving}
+              className="rounded-ui border-2 border-ink px-5 py-2.5 font-semibold hover:bg-ink hover:text-paper disabled:opacity-60"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={saving || !chosen}
+              className="inline-flex items-center gap-2 rounded-ui bg-brand px-5 py-2.5 font-semibold text-white hover:bg-brand-deep disabled:opacity-60"
+            >
+              <CheckIcon size={18} />
+              {saving ? "Assigning…" : "Assign"}
+            </button>
+          </div>
+        </form>
       </div>
     </div>
   );

@@ -55,6 +55,8 @@ export interface Complaint extends LatLng {
   updatedAt: string;
   dueAt: string;
   assignee: string | null;
+  /** The account the work is assigned to (database tickets only). */
+  assigneeId?: string | null;
   /** The resident's photo, shrunk to fit in the browser. */
   photo?: string;
   /** The ward engineer's photo of the finished work, sent when the job is marked resolved. */
@@ -114,9 +116,13 @@ export type Role = "resident" | "engineer" | "senior" | "official";
 
 /** A demo account for the prototype's sign-in. */
 export interface Persona {
+  /** Which demo account this is; the first one for each role uses the role's name. */
+  id: string;
   role: Role;
   name: string;
   initials: string;
   title: string;
   corporation: Corporation;
+  /** The ward a demo ward engineer works in. */
+  ward?: number;
 }

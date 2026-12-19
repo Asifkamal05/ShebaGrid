@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { NOW, complaint, later } from "./fixtures";
-import { advance, compareByPriority, summarize } from "./queue";
+import { actionForTicket, advance, compareByPriority, isSomeoneElsesWork, summarize } from "./queue";
 import { isClosed, isOverdue } from "./sla";
 
 // Reported 6 h before NOW. Urgency 5 is due after 24 h, so these are due at 18 h from reporting.
@@ -91,5 +91,44 @@ describe("advance", () => {
     expect(done.status).toBe("resolved");
     expect(done.proofPhoto).toBe("data:image/jpeg;base64,AA");
     expect(done.history.at(-1)).toEqual({ status: "resolved", at: NOW });
+  });
+});
+
+describe("whose work a ticket is", () => {
+  const one = { id: "acc-1", name: "Engr. One" };
+  const two = { id: "acc-2", name: "Engr. Two" };
+  const toOne = complaint("assigned", { assignee: "Engr. One" });
+  const dbToOne = { ...toOne, assigneeId: "acc-1" };
+
+  it("compares accounts for database tickets and names for demo tickets", () => {
+    expect(isSomeoneElsesWork(dbToOne, one)).toBe(false);
+    expect(isSomeoneElsesWork(dbToOne, two)).toBe(true);
+    // Same name, different account: still someone else's.
+    expect(isSomeoneElsesWork(dbToOne, { id: "acc-9", name: "Engr. One" })).toBe(true);
+    expect(isSomeoneElsesWork(toOne, { id: null, name: "Engr. One" })).toBe(false);
+    expect(isSomeoneElsesWork(toOne, { id: null, name: "Engr. Two" })).toBe(true);
+  });
+
+  it("treats old tickets assigned to a ward post, and open or closed tickets, as nobody's", () => {
+    const post = { ...complaint("assigned", { assignee: "Ward 2 engineer, DNCC" }), assigneeId: "official" };
+    expect(isSomeoneElsesWork(post, two)).toBe(false);
+    expect(isSomeoneElsesWork(complaint("open"), two)).toBe(false);
+    expect(isSomeoneElsesWork({ ...dbToOne, status: "resolved" }, two)).toBe(false);
+  });
+
+  it("shows the work buttons only to the assigned engineer", () => {
+    expect(actionForTicket("engineer", dbToOne, one)).toBe("Start work");
+    expect(actionForTicket("engineer", dbToOne, two)).toBeNull();
+    expect(actionForTicket("senior", dbToOne, two)).toBeNull();
+    const inProgress = { ...dbToOne, status: "in-progress" as const };
+    expect(actionForTicket("engineer", inProgress, one)).toBe("Mark resolved");
+    expect(actionForTicket("engineer", inProgress, two)).toBeNull();
+  });
+
+  it("still offers the executive engineer Assign engineer and Verify", () => {
+    const official = { id: "acc-o", name: "Md. Kamal Hossain" };
+    expect(actionForTicket("official", complaint("open"), official)).toBe("Assign engineer");
+    expect(actionForTicket("official", { ...dbToOne, status: "resolved" }, official)).toBe("Verify");
+    expect(actionForTicket("engineer", complaint("open"), two)).toBe("Assign to me");
   });
 });

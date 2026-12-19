@@ -17,7 +17,7 @@ interface Props {
 
 /** Keeps a page for the roles it is meant for. Checked in the browser, so not real security. */
 export function RoleGate({ allow, subject, children }: Props) {
-  const { hydrated, role, account } = useSession();
+  const { hydrated, role, account, persona } = useSession();
   const pathname = usePathname();
   const next = encodeURIComponent(pathname);
 
@@ -34,7 +34,7 @@ export function RoleGate({ allow, subject, children }: Props) {
         </h1>
         <p className="mt-3 text-lg text-muted">
           {role
-            ? `You are signed in as ${displayName(role, account)}, ${ROLE_LABEL[role].toLowerCase()}.`
+            ? `You are signed in as ${displayName(role, account, persona)}, ${ROLE_LABEL[role].toLowerCase()}.`
             : `${subject.charAt(0).toUpperCase()}${subject.slice(1)} is for signed-in ${audience}.`}
         </p>
         <Link

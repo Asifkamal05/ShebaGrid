@@ -3,6 +3,7 @@ import type { Corporation, Persona, Role } from "./types";
 /** Demo accounts for the prototype's sign-in. The names are made up. */
 export const PERSONAS: Record<Role, Persona> = {
   resident: {
+    id: "resident",
     role: "resident",
     name: "Farhana Islam",
     initials: "FI",
@@ -10,13 +11,16 @@ export const PERSONAS: Record<Role, Persona> = {
     corporation: "DNCC",
   },
   engineer: {
+    id: "engineer",
     role: "engineer",
     name: "Engr. N. Akter",
     initials: "NA",
     title: "Ward engineer, Ward 2",
     corporation: "DNCC",
+    ward: 2,
   },
   senior: {
+    id: "senior",
     role: "senior",
     name: "Engr. S. Rahman",
     initials: "SR",
@@ -24,6 +28,7 @@ export const PERSONAS: Record<Role, Persona> = {
     corporation: "DNCC",
   },
   official: {
+    id: "official",
     role: "official",
     name: "Md. Kamal Hossain",
     initials: "KH",
@@ -32,9 +37,54 @@ export const PERSONAS: Record<Role, Persona> = {
   },
 };
 
+/** More staff to sign in as, so work can be given to one engineer out of several. */
+const MORE_STAFF: Persona[] = [
+  {
+    id: "engineer-ward-2b",
+    role: "engineer",
+    name: "Engr. R. Chowdhury",
+    initials: "RC",
+    title: "Ward engineer, Ward 2",
+    corporation: "DNCC",
+    ward: 2,
+  },
+  {
+    id: "engineer-ward-15",
+    role: "engineer",
+    name: "Engr. T. Islam",
+    initials: "TI",
+    title: "Ward engineer, Ward 15",
+    corporation: "DSCC",
+    ward: 15,
+  },
+  {
+    id: "official-dscc",
+    role: "official",
+    name: "Engr. M. Hasan",
+    initials: "MH",
+    title: "Executive engineer",
+    corporation: "DSCC",
+  },
+];
+
+/** Every demo account, grouped by role in the order the sign-in page lists them. */
+export const DEMO_ACCOUNTS: Persona[] = (["resident", "engineer", "senior", "official"] as Role[]).flatMap(
+  (role) => [PERSONAS[role], ...MORE_STAFF.filter((p) => p.role === role)],
+);
+
+/** The demo person signed in: the one chosen, or the first for the role. */
+export function personaFor(role: Role, personaId?: string | null): Persona {
+  const chosen = DEMO_ACCOUNTS.find((p) => p.id === personaId);
+  return chosen && chosen.role === role ? chosen : PERSONAS[role];
+}
+
 /** The name to show for whoever is signed in: their own for an account, the demo persona's otherwise. */
-export function displayName(role: Role, account: { name: string } | null | undefined): string {
-  return account?.name ?? PERSONAS[role].name;
+export function displayName(
+  role: Role,
+  account: { name: string } | null | undefined,
+  personaId?: string | null,
+): string {
+  return account?.name ?? personaFor(role, personaId).name;
 }
 
 export const ROLES: Role[] = ["resident", "engineer", "senior", "official"];

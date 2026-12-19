@@ -9,7 +9,7 @@ import { UrgencyMeter } from "@/components/UrgencyMeter";
 import { CATEGORY_LABEL } from "@/lib/format";
 import { CORPORATIONS } from "@/lib/names";
 import { displayName } from "@/lib/people";
-import { actionFor, compareByPriority } from "@/lib/queue";
+import { actionForTicket, compareByPriority } from "@/lib/queue";
 import { isClosed, isOverdue } from "@/lib/sla";
 import { useComplaints, useComplaintsReady, useNowIso, useSession } from "@/lib/store/hooks";
 import type { Complaint, Corporation, Role } from "@/lib/types";
@@ -27,7 +27,9 @@ interface Props {
 }
 
 export function TicketQueue({ role, corporation, onCorporationChange }: Props) {
-  const name = displayName(role, useSession().account);
+  const { account, persona } = useSession();
+  const name = displayName(role, account, persona);
+  const viewer = { id: account?.id ?? null, name };
   const complaints = useComplaints();
   const ready = useComplaintsReady();
   const now = useNowIso();
@@ -53,7 +55,7 @@ export function TicketQueue({ role, corporation, onCorporationChange }: Props) {
 
   const matches = (v: View, c: (typeof complaints)[number]) =>
     v === "mine"
-      ? actionFor(role, c.status) !== null
+      ? actionForTicket(role, c, viewer) !== null
       : v === "open"
         ? !isClosed(c.status)
         : v === "late"
@@ -71,7 +73,7 @@ export function TicketQueue({ role, corporation, onCorporationChange }: Props) {
       return inScope.filter((c) => matches(view, c)).sort(verifyFirst);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [inScope, view, now, role],
+    [inScope, view, now, role, account, name],
   );
 
   const VIEWS: { value: View; label: string }[] = [
@@ -145,7 +147,7 @@ export function TicketQueue({ role, corporation, onCorporationChange }: Props) {
 
       <ul className="mt-3 divide-y divide-line border-y border-line">
         {rows.slice(0, limit).map((c) => {
-          const action = actionFor(role, c.status);
+          const action = actionForTicket(role, c, viewer);
           const late = isOverdue(c, now);
           return (
             <li
