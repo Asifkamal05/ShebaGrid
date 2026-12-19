@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { NOW, complaint, later } from "./fixtures";
-import { actionForTicket, advance, compareByPriority, isSomeoneElsesWork, summarize } from "./queue";
+import {
+  actionForTicket,
+  advance,
+  compareByPriority,
+  escalateOverdue,
+  isSomeoneElsesWork,
+  needsEscalation,
+  summarize,
+} from "./queue";
 import { isClosed, isOverdue } from "./sla";
 
 // Reported 6 h before NOW. Urgency 5 is due after 24 h, so these are due at 18 h from reporting.
@@ -130,5 +138,26 @@ describe("whose work a ticket is", () => {
     expect(actionForTicket("official", complaint("open"), official)).toBe("Assign engineer");
     expect(actionForTicket("official", { ...dbToOne, status: "resolved" }, official)).toBe("Verify");
     expect(actionForTicket("engineer", complaint("open"), two)).toBe("Assign to me");
+  });
+});
+
+describe("escalation", () => {
+  it("escalates an assigned ticket that is past its deadline", () => {
+    expect(needsEscalation(late("SG-0001", 2), NOW)).toBe(true);
+    expect(needsEscalation(onTime("SG-0002"), NOW)).toBe(false);
+  });
+
+  it("does not escalate again after a senior engineer takes the ticket over (BUG-03)", () => {
+    // Escalated, then taken over: in progress with the senior engineer, still past the old deadline.
+    const escalated = complaint("escalated", { urgency: 5, reportedAt: later(NOW, -30) });
+    const takenOver = advance(escalated, NOW, "Engr. S. Rahman");
+    expect(takenOver.status).toBe("in-progress");
+    expect(isOverdue(takenOver, NOW)).toBe(true);
+    expect(needsEscalation(takenOver, NOW)).toBe(false);
+
+    const { complaints, escalated: moved } = escalateOverdue([takenOver], NOW);
+    expect(moved).toHaveLength(0);
+    expect(complaints[0].status).toBe("in-progress");
+    expect(complaints[0].assignee).toBe("Engr. S. Rahman");
   });
 });
