@@ -16,6 +16,8 @@ Citizens report a problem with a photo, a location and a short description in Ba
 4. Lets a complaint be closed only with a photo of the finished work.
 5. Shows officials a map of where problems are happening, including recurring hotspots ranked by risk.
 
+Shebagrid supports **SDG 11 (Sustainable Cities and Communities)** by making city roads safer and repairs faster, and **SDG 16 (Peace, Justice and Strong Institutions)** by making city corporations more transparent and accountable for every complaint.
+
 
 ## Getting started
 
